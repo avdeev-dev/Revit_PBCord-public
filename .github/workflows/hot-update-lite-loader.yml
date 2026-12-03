@@ -36,5 +36,5 @@ jobs:
         run: |
           dotnet build lite-evidence/tools/LiteLoaderSmoke/LiteLoaderSmoke.csproj -c Release
           if ($LASTEXITCODE -ne 0) { throw 'Harness compilation failed' }
-          & ./lite-evidence/tools/LiteLoaderSmoke/bin/Release/net48/LiteLoaderSmoke.exe ./src/Loader/bin/Release/2024/PBCord.Loader.dll ./bin/Release/2024/PBCord.dll PBCord
+          & ./lite-evidence/tools/LiteLoaderSmoke/bin/Release/2024/LiteLoaderSmoke.exe ./src/Loader/bin/Release/2024/PBCord.Loader.dll ./bin/Release/2024/PBCord.dll PBCord
           if ($LASTEXITCODE -ne 0) { throw 'Loader gate evidence failed' }
