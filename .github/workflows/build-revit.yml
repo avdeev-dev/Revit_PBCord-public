@@ -1,0 +1,54 @@
+name: Build PBCord (Revit 2024-2027)
+on:
+  workflow_dispatch:
+    inputs:
+      revit:
+        description: Revit version (all for full acceptance)
+        type: choice
+        required: true
+        default: '2026'
+        options: ['2024', '2025', '2026', '2027', 'all']
+permissions:
+  contents: read
+concurrency:
+  group: pbcord-build-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    name: Revit ${{ matrix.revit }}
+    runs-on: windows-2022
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        revit: ${{ fromJSON(inputs.revit == 'all' && '["2024","2025","2026","2027"]' || format('["{0}"]', inputs.revit)) }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          clean: true
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+      - name: Verify build tools
+        run: |
+          dotnet --info
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Complete automated acceptance (no installation)
+        env:
+          REVIT_YEAR: ${{ matrix.revit }}
+        run: ./tools/validate-revit.ps1 -RevitVersion $env:REVIT_YEAR
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: PBCord-Revit${{ matrix.revit }}
+          path: ci-output/
+          if-no-files-found: error
+          retention-days: 7

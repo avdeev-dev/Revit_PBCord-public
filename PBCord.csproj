@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><AssemblyName>PBCord</AssemblyName><EnableDefaultCompileItems>false</EnableDefaultCompileItems><UseWPF>true</UseWPF><UseWindowsForms>true</UseWindowsForms></PropertyGroup>
+  <ItemGroup><Compile Include="src\Core\**\*.cs" /></ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net48'"><Reference Include="System.IO.Compression.FileSystem"/><Reference Include="System.Runtime.Serialization"/></ItemGroup>
+  <ItemGroup><AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute"><_Parameter1>PBCordHotContract</_Parameter1><_Parameter2>$(WFASHotContractRevision)</_Parameter2></AssemblyAttribute></ItemGroup>
+  <PropertyGroup><WFASIncludePure>true</WFASIncludePure><WFASIncludeUI>true</WFASIncludeUI><WFASIncludeRevit>true</WFASIncludeRevit></PropertyGroup>
+  <Import Project="vendor/wfas/build/WFAS.Source.props"/>
+  <Import Project="tools/WFAS.HotContract.props" />
+</Project>

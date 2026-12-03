@@ -1,0 +1,15 @@
+<Project>
+  <!-- Explicit opt-in source import; no installed shared runtime. -->
+  <PropertyGroup>
+    <WFASSourceRoot Condition="'$(WFASSourceRoot)'==''">$(MSBuildThisFileDirectory)../src</WFASSourceRoot>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(WFASIncludePure)'=='true'">
+    <Compile Include="$(WFASSourceRoot)/WFAS.Geometry/*.cs;$(WFASSourceRoot)/WFAS.Runtime/*.cs;$(WFASSourceRoot)/WFAS.Mvvm/*.cs;$(WFASSourceRoot)/WFAS.Diagnostics/*.cs;$(WFASSourceRoot)/WFAS.Settings/*.cs;$(WFASSourceRoot)/WFAS.HotUpdate/*.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(WFASIncludeUI)'=='true'">
+    <Compile Include="$(WFASSourceRoot)/WFAS.UI/*.cs"/>
+  </ItemGroup>
+  <ItemGroup Condition="'$(WFASIncludeRevit)'=='true'">
+    <Compile Include="$(WFASSourceRoot)/WFAS.Revit/*.cs"/>
+  </ItemGroup>
+</Project>

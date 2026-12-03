@@ -1,0 +1,1 @@
+<RevitAddIns><AddIn Type="Application"><Name>PBCord</Name><Assembly>PBCord\PBCord.Loader.dll</Assembly><AddInId>9e82b65a-57a7-4dc3-8f2b-ff2e84e80b24</AddInId><FullClassName>PBCord.Loader.App</FullClassName><VendorId>PBCD</VendorId></AddIn></RevitAddIns>

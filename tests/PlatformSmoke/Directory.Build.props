@@ -1,0 +1,1 @@
+<Project><PropertyGroup><LangVersion>latest</LangVersion><TestTargetFramework Condition="'$(TestTargetFramework)' == ''">net8.0</TestTargetFramework></PropertyGroup><ItemGroup Condition="'$(TestTargetFramework)' == 'net48'"><PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all"/></ItemGroup></Project>

@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+<PropertyGroup><OutputType>Exe</OutputType><TargetFramework>$(TestTargetFramework)</TargetFramework><EnableDefaultCompileItems>false</EnableDefaultCompileItems><DefineConstants>$(DefineConstants);WFAS_METADATA_WORKER</DefineConstants></PropertyGroup>
+<ItemGroup><Compile Include="Program.cs"/><Compile Include="HostStubs.cs"/><Compile Include="LifecycleTests.cs"/><Compile Include="LoaderStorageTests.cs"/><Compile Include="StorageProbe.g.cs"/><Compile Include="../../vendor/wfas/src/WFAS.HotUpdate/UpdatePolicy.cs" Link="UpdatePolicy.cs"/></ItemGroup>
+<ItemGroup>
+  <Compile Include="../../src/Loader/PublicUpdate/HotContractPolicy.cs" Link="HotContractPolicy.cs"/>
+  <Compile Include="../../src/Loader/PublicUpdate/HotContractRuntimeGate.cs" Link="HotContractRuntimeGate.cs"/>
+  <Compile Include="../../src/Loader/PublicUpdate/HotContractPeGate.cs" Link="HotContractPeGate.cs"/>
+  <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute"><_Parameter1>RevitVersion</_Parameter1><_Parameter2>$(FixtureYear)</_Parameter2></AssemblyAttribute>
+  <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute"><_Parameter1>WFASHotContractSchema</_Parameter1><_Parameter2>1</_Parameter2></AssemblyAttribute>
+  <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute"><_Parameter1>WFASHotContractProduct</_Parameter1><_Parameter2>PBCord</_Parameter2></AssemblyAttribute>
+  <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute"><_Parameter1>WFASHotContractRevision</_Parameter1><_Parameter2>2</_Parameter2></AssemblyAttribute>
+</ItemGroup>
+<ItemGroup Condition="'$(TestTargetFramework)' == 'net48'">
+  <PackageReference Include="System.Reflection.Metadata" Version="[10.0.11]"/>
+  <Compile Include="IsExternalInit.cs"/>
+</ItemGroup>
+</Project>

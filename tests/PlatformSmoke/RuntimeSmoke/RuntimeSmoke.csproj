@@ -1,0 +1,1 @@
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>$(TestTargetFramework)</TargetFramework><EnableDefaultCompileItems>false</EnableDefaultCompileItems><WFASIncludePure>true</WFASIncludePure></PropertyGroup><ItemGroup><Compile Include="Program.cs"/></ItemGroup><Import Project="../../../vendor/wfas/build/WFAS.Source.props"/></Project>

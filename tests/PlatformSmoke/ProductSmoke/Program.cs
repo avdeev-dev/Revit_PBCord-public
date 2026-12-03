@@ -1,0 +1,101 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Diagnostics;
+using PBCord;
+using WFAS.Geometry;
+using WFAS.Runtime;
+using WFAS.Revit;
+using Autodesk.Revit.DB;
+static class Program {
+ static int count;
+ static void Check(bool value,string name){if(!value)throw new Exception(name);count++;Console.WriteLine("PASS: "+name);}
+ static void Reject<T>(Action action,string name) where T:Exception {
+  try{action();}catch(T){Check(true,name);return;}throw new Exception("Expected "+typeof(T).Name+": "+name);
+ }
+ static void Main(){
+  ViewStateTests.Run();
+  var contextDoc=new Document();
+  var original=new ViewPlan{Document=contextDoc,Id=1};
+  var contextUi=new Autodesk.Revit.UI.UIApplication{ActiveUIDocument=new Autodesk.Revit.UI.UIDocument{Document=contextDoc,ActiveView=original}};
+  Check(CheckContext.IsCurrent(contextUi,contextDoc,original),"original document and plan");
+  Check(CheckContext.CanWrite(contextDoc),"writable document");
+  contextUi.ActiveUIDocument.ActiveView=new ViewPlan{Document=contextDoc,Id=2};
+  Check(!CheckContext.IsCurrent(contextUi,contextDoc,original),"reject changed active view");
+  contextUi.ActiveUIDocument.ActiveView=new ViewPlan{Document=contextDoc,Id=1};
+  Check(CheckContext.IsCurrent(contextUi,contextDoc,original),"same view identity");
+  contextUi.ActiveUIDocument.Document=new Document();
+  Check(!CheckContext.IsCurrent(contextUi,contextDoc,original),"reject changed active document");
+  contextUi.ActiveUIDocument=null;
+  Check(!CheckContext.IsCurrent(contextUi,contextDoc,original),"reject closed document context");
+  Check(!CheckContext.IsUsableView(contextDoc,new ViewPlan{Document=new Document(),Id=1}),"reject foreign view");
+  original.IsTemplate=true;
+  Check(!CheckContext.IsUsableView(contextDoc,original),"reject view template");
+  original.IsTemplate=false;
+  original.IsValidObject=false;
+  Check(!CheckContext.IsUsableView(contextDoc,original),"reject invalid view");
+  original.IsValidObject=true;
+  contextDoc.IsReadOnly=true;
+  Check(!CheckContext.CanWrite(contextDoc),"reject read-only document");
+  contextDoc.IsReadOnly=false;
+  contextDoc.IsModifiable=true;
+  Check(!CheckContext.CanWrite(contextDoc),"reject open transaction");
+  contextDoc.IsModifiable=false;
+  contextDoc.IsValidObject=false;
+  Check(!CheckContext.CanWrite(contextDoc)&&!CheckContext.IsUsableView(contextDoc,original),"reject invalid document");
+  var root=Path.Combine(Path.GetTempPath(),"pbcord-profiles-"+Guid.NewGuid().ToString("N"));
+  Directory.CreateDirectory(root);
+  try{
+   var fixtures=new[]{
+    new[]{ "Target","Category","Target\tАР\nCategory\tПерекрытия\nPrism\t1\nPrismH\t3000\nLightSet\t1\nWsOff\tАрхив\nSrc\tАР\t1\tАР\t12\t34\t56\nSrc\tВК\t0\tВК\t0\t0\t0\n"},
+    new[]{ "CeilLink","CeilCat","CeilLink\tАР\r\nCeilCat\tПотолки\r\nBelow\t1\r\nAbove\t0\r\nGap\t50\r\nCeilColor\t0,128,255\r\n"},
+    new[]{ "LinkedViewPattern","SetByHost","Group\tАР\tАрхитектура\nOverride\tmodel\tОВ\nCheckedGroup\tАР\nCheckedCategory\tТрубы\nLinkedViewPattern\tКоординация\nSetByHost\t1\n"}
+   };
+   foreach(var fixture in fixtures){
+    var path=Path.Combine(root,fixture[0]+".ini");
+    var keys=fixture.Take(2).ToArray();var text=fixture[2];
+    File.WriteAllText(path,text);
+    var old=LegacySettingsStore.Read(path,out var snapshot,keys);
+    Check(snapshot==text&&old.Length>=4,"legacy read "+keys[0]);
+    LegacySettingsStore.Write(path,text,ref snapshot,keys);
+    Check(snapshot.StartsWith("WFASFormat\t1")&&File.ReadAllText(path).Contains(text),"migration preserves payload "+keys[0]);
+    Reject<IOException>(()=>LegacySettingsStore.Export(path,Path.Combine(root,"links.ini"),keys),"protect another active profile "+keys[0]);
+    Reject<IOException>(()=>LegacySettingsStore.Export(path,path+".bak",keys),"protect settings backup "+keys[0]);
+    var export=path+".export";LegacySettingsStore.Export(path,export,keys);
+    Check(File.ReadAllText(export)==snapshot,"export "+keys[0]);
+    var copy=path+".copy";LegacySettingsStore.Import(copy,export,keys);
+    Check(File.ReadAllText(copy)==snapshot,"import "+keys[0]);
+    var stale=text;Reject<IOException>(()=>LegacySettingsStore.Write(path,text,ref stale,keys),"stale save "+keys[0]);
+    File.WriteAllText(path,"corrupt");var recovered=LegacySettingsStore.Read(path,out var backup,keys);
+    Check(backup==text&&recovered.SequenceEqual(old),"backup recovery "+keys[0]);
+   }
+   var invalid=Path.Combine(root,"invalid.ini");File.WriteAllText(invalid,"Target\tАР\nCategory\tПерекрытия\nPrismH\t-1");
+   Reject<InvalidDataException>(()=>LegacySettingsStore.Import(Path.Combine(root,"new.ini"),invalid,"Target","Category"),"reject out of range legacy input");
+   File.WriteAllText(invalid,"WFASFormat\t99\nTarget\tАР\nCategory\tПерекрытия");
+   Reject<NotSupportedException>(()=>LegacySettingsStore.Read(invalid,out _,"Target","Category"),"reject future schema");
+  }finally{Directory.Delete(root,true);}
+  var doc=new Document();TransactionBatch.Run(doc,"batch",()=>{});
+  Check(doc.Starts==1&&doc.Commits==1&&doc.Rollbacks==0&&doc.Disposals==1,"batch commit and disposal");
+  doc=new Document();Reject<InvalidOperationException>(()=>TransactionBatch.Run(doc,"error",()=>throw new InvalidOperationException()),"batch work failure");
+  Check(doc.Rollbacks==1&&doc.Disposals==1,"batch rollback and disposal");
+  using(var cts=new CancellationTokenSource()){
+   doc=new Document();Reject<OperationCanceledException>(()=>TransactionBatch.Run(doc,"cancel",()=>cts.Cancel(),cts.Token),"batch cancel");
+   Check(doc.Rollbacks==1&&doc.Commits==0,"cancellation rolls back");
+   doc=new Document();Reject<OperationCanceledException>(()=>TransactionBatch.Run(doc,"pre-cancel",()=>{},cts.Token),"cancel before start");Check(doc.Starts==0,"no transaction started");
+  }
+  doc=new Document{IsReadOnly=true};Reject<InvalidOperationException>(()=>TransactionBatch.Run(doc,"readonly",()=>{}),"read only guard");
+  doc=new Document{FailCommit=true};Reject<InvalidOperationException>(()=>TransactionBatch.Run(doc,"commit fail",()=>{}),"batch failed commit");Check(doc.Rollbacks==1,"failed commit rollback");
+  doc=new Document();Check(Transactions.Run(doc,"single",()=>42)==42&&doc.Commits==1&&doc.Disposals==1,"standalone transaction");
+  doc=new Document();Reject<ArgumentException>(()=>Transactions.Run<int>(doc,"single fail",()=>throw new ArgumentException()),"standalone failure");Check(doc.Rollbacks==1&&doc.Disposals==1,"standalone rollback");
+  var gate=new OperationGate();using(var lease=gate.TryEnter()){lease.RequestCancel();Check(lease.Token.IsCancellationRequested&&gate.IsBusy,"operation cancel");}Check(!gate.IsBusy,"operation gate released");
+  var watch=Stopwatch.StartNew();var grid=new SpatialGrid2D<int>(10);
+  const int n=100000;
+  for(int i=0;i<n;i++){double x=(i%1000)*10,y=(i/1000)*10;grid.Add(i,new Bounds3(new Point3(x,y,0),new Point3(x+1,y+1,1)));}
+  Check(grid.CellCount==n&&grid.ReferenceCount==n,"100k spatial entries");
+  for(int i=0;i<n;i++){double x=(i%1000)*10,y=(i/1000)*10;if(grid.QueryPoint(x,y).Single()!=i)throw new Exception("grid stress mismatch");}
+  Check(true,"100k spatial queries");
+  Console.WriteLine("PERF: 100k insertions + 100k queries "+watch.ElapsedMilliseconds+" ms; managed memory "+GC.GetTotalMemory(false)+" bytes");
+  Console.WriteLine("PASS: "+count+" PBCord product assertions (transaction host simulated)");
+ }
+}
