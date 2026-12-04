@@ -2,4 +2,12 @@
   <PropertyGroup><AssemblyName>PBCord.Loader</AssemblyName><LoaderVersion>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/VERSION.txt').Trim())</LoaderVersion><Version>$(LoaderVersion)</Version><FileVersion>$(LoaderVersion)</FileVersion><InformationalVersion>$(LoaderVersion)</InformationalVersion><AssemblyVersion>$(LoaderVersion).0</AssemblyVersion><EnableDefaultCompileItems>false</EnableDefaultCompileItems><UseWindowsForms>true</UseWindowsForms><UseWPF>true</UseWPF></PropertyGroup>
   <ItemGroup><Compile Include="Loader.cs" /><Compile Include="PublicUpdate/*.cs" /><Compile Include="../../vendor/wfas/src/WFAS.HotUpdate/UpdatePolicy.cs" Link="UpdatePolicy.cs" /><Compile Include="../../vendor/wfas/src/WFAS.UI/FluentRibbonIcons.cs" Link="FluentRibbonIcons.cs" /></ItemGroup>
 <ItemGroup><EmbeddedResource Include="Icons\PB_*.png" /></ItemGroup><ItemGroup Condition="'$(TargetFramework)' == 'net48'"><Reference Include="System.Net.Http"/><Reference Include="System.Runtime.Serialization"/></ItemGroup>  <Import Project="../../tools/WFAS.HotContract.props" />
+  <ItemGroup><Compile Include="Update2/*.cs"/></ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net48' And '$(WFASUpdate2Metadata48)' == 'true'">
+    <_Metadata48 Include="$(MSBuildThisFileDirectory)../../tools/update2/Metadata48/bin/Release/net48/WFAS.Port.Metadata48.dll;$(MSBuildThisFileDirectory)../../tools/update2/Metadata48/bin/Release/net48/System.Reflection.Metadata.dll;$(MSBuildThisFileDirectory)../../tools/update2/Metadata48/bin/Release/net48/System.Collections.Immutable.dll;$(MSBuildThisFileDirectory)../../tools/update2/Metadata48/bin/Release/net48/System.Memory.dll;$(MSBuildThisFileDirectory)../../tools/update2/Metadata48/bin/Release/net48/System.Buffers.dll;$(MSBuildThisFileDirectory)../../tools/update2/Metadata48/bin/Release/net48/System.Numerics.Vectors.dll;$(MSBuildThisFileDirectory)../../tools/update2/Metadata48/bin/Release/net48/System.Runtime.CompilerServices.Unsafe.dll"/>
+    <EmbeddedResource Include="@(_Metadata48)" LogicalName="WFAS.Metadata48.%(Filename)%(Extension)"/>
+  </ItemGroup>
+  <Target Name="RequireMetadata48Closure" BeforeTargets="PrepareForBuild" Condition="'$(TargetFramework)' == 'net48' And '$(WFASUpdate2Metadata48)' == 'true'">
+    <Error Condition="!Exists('%(_Metadata48.Identity)')" Text="Missing isolated metadata dependency: %(_Metadata48.Identity)"/>
+  </Target>
 </Project>

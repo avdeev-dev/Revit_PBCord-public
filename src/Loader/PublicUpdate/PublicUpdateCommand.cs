@@ -12,6 +12,7 @@ namespace PBCord.Loader
     {
         public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
         {
+            if(WFAS.Update.Revit.VersionedPort.Active)return WFAS.Update.Revit.VersionedPort.Show();
             try
             {
                 string year = data.Application.Application.VersionNumber;

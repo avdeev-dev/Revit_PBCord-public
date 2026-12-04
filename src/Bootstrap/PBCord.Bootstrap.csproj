@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>PBCord.Bootstrap</AssemblyName>
+    <RootNamespace>PBCord.Bootstrap</RootNamespace>
+    <Version>2.0.0</Version><AssemblyVersion>2.0.0.0</AssemblyVersion><FileVersion>2.0.0.0</FileVersion>
+    <InformationalVersion>2.0.0-alpha.1</InformationalVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net48'"><Reference Include="System.Net.Http"/><Reference Include="System.Runtime.Serialization"/></ItemGroup>
+</Project>

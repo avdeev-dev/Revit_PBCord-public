@@ -20,10 +20,10 @@ namespace PBCord.Loader {
    app.Idling += OnIdle;
    return Result.Succeeded;
   }
-  static void OnIdle(object sender, Autodesk.Revit.UI.Events.IdlingEventArgs e) { var ui=sender as UIApplication; if(ui!=null) Core.Poll(ui); }
+  static void OnIdle(object sender, Autodesk.Revit.UI.Events.IdlingEventArgs e) { var ui=sender as UIApplication; if(WFAS.Update.Revit.VersionedPort.Active) WFAS.Update.Revit.VersionedPort.OnIdle(sender,e); else if(ui!=null) Core.Poll(ui); }
   static void Add(RibbonPanel p,string id,string title,Type t) { var b=p.AddItem(new PushButtonData(id,title,typeof(App).Assembly.Location,t.FullName)) as PushButton; if(b==null)return; try { bool dark=UIThemeManager.CurrentTheme==UITheme.Dark; b.ToolTip=id=="PB_Edit" ? "Удалить выбранные заливки и подписи PBCord без повторного расчёта" : title.Replace("\n"," "); string key=id=="PB_Low"?"lowheight":id=="PB_Ceil"?"ceiling":id=="PB_Edit"?"rename":id=="PB_Update"?"update":id=="PB_Back"?"rollback":"about"; b.Image=WFAS.UI.FluentRibbonIcons.Get(key+"16.png",dark); b.LargeImage=WFAS.UI.FluentRibbonIcons.Get(key+"32.png",dark); } catch(Exception ex) { System.Diagnostics.Debug.WriteLine(ex); } }
   static System.Windows.Media.Imaging.BitmapImage Icon(string id,int size,bool dark) { var a=typeof(App).Assembly; var suffix="."+id+size+(dark?"_d":"")+".png"; var n=a.GetManifestResourceNames().First(x=>x.EndsWith(suffix,StringComparison.Ordinal)); using(var stream=a.GetManifestResourceStream(n)) { var b=new System.Windows.Media.Imaging.BitmapImage(); b.BeginInit(); b.CacheOption=System.Windows.Media.Imaging.BitmapCacheOption.OnLoad; b.StreamSource=stream; b.EndInit(); b.Freeze(); return b; } }
-  public Result OnShutdown(UIControlledApplication app) { app.Idling -= OnIdle; return Result.Succeeded; }
+  public Result OnShutdown(UIControlledApplication app) { app.Idling -= OnIdle; WFAS.Update.Revit.VersionedPort.Shutdown(); return Result.Succeeded; }
  }
  internal static class Core {
   static readonly string[] Names={"PBCord.ClearHeightCommand","PBCord.LowHeightCommand","PBCord.AbCeilingCommand"};
@@ -348,6 +348,7 @@ if(!simpleApproved){
    if(persistenceFailure!=null)throw new IOException("Предыдущее ядро восстановлено в текущем сеансе, но сохранение отката не удалось. Проверьте журнал и установку.",persistenceFailure);
   }
   public static Result Run(int index,ExternalCommandData data,ref string message,ElementSet elements) {
+   if(WFAS.Update.Revit.VersionedPort.Active)return WFAS.Update.Revit.VersionedPort.Run(index==3?"PBCord.LowHeightEditCommand":Names[index],data,ref message,elements);
    if(busy) return Result.Cancelled; busy=true;
    try {
     var year=data.Application.Application.VersionNumber;
@@ -372,6 +373,7 @@ if(!simpleApproved){
   }
   internal static Version CurrentVersion => active != null ? active.A.GetName().Version : AssemblyName.GetAssemblyName(Path.Combine(Path.GetDirectoryName(typeof(App).Assembly.Location),"PBCord.dll")).Version;
   public static Result Manage(int action,ExternalCommandData data) {
+   if(WFAS.Update.Revit.VersionedPort.Active)return WFAS.Update.Revit.VersionedPort.Show();
    if(busy) return Result.Cancelled; busy=true;
    try {
     string year=data.Application.Application.VersionNumber;
