@@ -1,12 +1,14 @@
 name: Build PBCord (Revit 2024-2027)
 on:
+  push:
+    branches: ['dev/hot-update-acceptance-0.7.3']
   workflow_dispatch:
     inputs:
       revit:
         description: Revit version (all for full acceptance)
         type: choice
         required: true
-        default: '2026'
+        default: 'all'
         options: ['2024', '2025', '2026', '2027', 'all']
 permissions:
   contents: read
@@ -25,7 +27,7 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        revit: ${{ fromJSON(inputs.revit == 'all' && '["2024","2025","2026","2027"]' || format('["{0}"]', inputs.revit)) }}
+        revit: ${{ fromJSON((github.event_name == 'push' || inputs.revit == 'all') && '["2024","2025","2026","2027"]' || format('["{0}"]', inputs.revit)) }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -45,10 +47,26 @@ jobs:
       - name: Complete automated acceptance (no installation)
         env:
           REVIT_YEAR: ${{ matrix.revit }}
-        run: ./tools/validate-revit.ps1 -RevitVersion $env:REVIT_YEAR
+        run: ./tools/validate-revit.ps1 -RevitVersion $env:REVIT_YEAR -SimpleHotUpdate
+      - name: Compile and verify Hot Update Simple acceptance pair
+        run: ./tools/build-acceptance-pair.ps1 -RevitVersion '${{ matrix.revit }}'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: PBCord-Revit${{ matrix.revit }}
-          path: ci-output/
+          path: acceptance/candidate/
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: ${{ hashFiles('acceptance/PAIR_REPORT.txt') != '' }}
+        with:
+          name: PBCord-Acceptance-Baseline-Revit${{ matrix.revit }}
+          path: acceptance/baseline/
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: ${{ hashFiles('acceptance/PAIR_REPORT.txt') != '' }}
+        with:
+          name: PBCord-Acceptance-Pair-Revit${{ matrix.revit }}
+          path: acceptance/PAIR_REPORT.txt
+          if-no-files-found: error
+          retention-days: 30

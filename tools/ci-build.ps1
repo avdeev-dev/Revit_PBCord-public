@@ -60,7 +60,7 @@ $zip = Join-Path $out ('PBCord_v{0}_Revit{1}.zip' -f $version,$RevitVersion)
 Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -Force
 "$((Get-FileHash $zip -Algorithm SHA256).Hash)  $(Split-Path $zip -Leaf)" | Set-Content (Join-Path $out 'SHA256.txt') -Encoding ascii
 'Compilation and packaging succeeded. Runtime and installation testing not performed.' | Add-Content $report
-@("Version=$version","Revit=$RevitVersion","Commit=$env:GITHUB_SHA","WorkerState=$workerState","PublicReleaseApproved=false","Compilation and packaging succeeded; runtime acceptance not performed.") | Set-Content (Join-Path $out 'BUILD_REPORT.txt') -Encoding ascii
+@("Version=$version; Revit=$RevitVersion; Commit=$env:GITHUB_SHA","Version=$version","Revit=$RevitVersion","Commit=$env:GITHUB_SHA","WorkerState=$workerState","PublicReleaseApproved=false","Compilation and packaging succeeded; runtime acceptance not performed.") | Set-Content (Join-Path $out 'BUILD_REPORT.txt') -Encoding ascii
 } finally {
     for ($attempt=0; $attempt -lt 5; $attempt++) {
         if (!(Test-Path $stage)) { break }

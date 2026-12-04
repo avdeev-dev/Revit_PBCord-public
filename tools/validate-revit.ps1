@@ -3,7 +3,8 @@ param(
     [ValidateSet('2024','2025','2026','2027')]
     [string]$RevitVersion,
     [string]$WorkerRuntime = '',
-    [switch]$RequireApprovedWorker
+    [switch]$RequireApprovedWorker,
+    [switch]$SimpleHotUpdate
 )
 $ErrorActionPreference = 'Stop'
 Push-Location (Join-Path $PSScriptRoot '..')
@@ -50,9 +51,9 @@ try {
       if ($LASTEXITCODE -ne 0) { throw "Regression test failed: $suite ($LASTEXITCODE)" }
     }
 
-    & ./tools/ci-build.ps1 -RevitVersion $RevitVersion -WorkerRuntime $WorkerRuntime -RequireApprovedWorker:$RequireApprovedWorker
+    & ./tools/ci-build.ps1 -RevitVersion $RevitVersion -WorkerRuntime $WorkerRuntime -RequireApprovedWorker:$RequireApprovedWorker -SimpleHotUpdate:$SimpleHotUpdate
     & ./tests/verify_loader_pin.ps1 -RevitVersion $RevitVersion
-    & python -X utf8 tests/verify_package.py $RevitVersion
+    if ($SimpleHotUpdate) { & python -X utf8 tests/verify_package.py $RevitVersion --simple } else { & python -X utf8 tests/verify_package.py $RevitVersion }
     if ($LASTEXITCODE -ne 0) { throw 'Package verification failed' }
     Write-Host "PASS: complete automated acceptance for Revit $RevitVersion"
 } finally {

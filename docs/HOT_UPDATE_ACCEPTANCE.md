@@ -1,0 +1,3 @@
+# PBCord 0.7.3 acceptance candidate
+
+Baseline 0.7.2; loader 0.7.1. Engineering and loader sources unchanged from c75c89cf348602a9d838d57b450ebea7da6fbf3f. Only product version and build tooling change. The paired baseline is rebuilt from the same engineering source with the old version; install that exact baseline ZIP, not an independently built archive. Candidate and baseline must have identical non-core bytes, exact loader SHA256, matching outer/inner hashes and no MetadataWorker. The candidate branch is NOT main-channel provenance. Developer Center hot activation remains blocked until a separately approved main-channel run exists. No release/tag or live Revit acceptance claimed.
