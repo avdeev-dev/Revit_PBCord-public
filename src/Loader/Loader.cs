@@ -186,9 +186,10 @@ if(!simpleApproved){
      if(!Guid.TryParseExact(dir.Name,"N",out _)||keep.Contains(dir.Name)||dir.LastWriteTimeUtc>DateTime.UtcNow.AddDays(-30))continue;
      if((dir.Attributes&FileAttributes.ReparsePoint)!=0)continue;
      if(!File.Exists(Path.Combine(root,"status_"+dir.Name+".txt")))continue;
-     var files=dir.GetFiles();
-     if(dir.GetDirectories().Length!=0||files.Length!=1||files[0].Name!="PBCord.dll"||(files[0].Attributes&FileAttributes.ReparsePoint)!=0)continue;
-     files[0].Delete();dir.Delete(false);
+      var files=dir.GetFiles();
+      var allowed=new HashSet<string>(new[]{"PBCord.dll","package.zip","simple.approval","baseline.dll"},StringComparer.OrdinalIgnoreCase);
+      if(dir.GetDirectories().Length!=0||files.Length==0||files.Any(f=>!allowed.Contains(f.Name)||(f.Attributes&FileAttributes.ReparsePoint)!=0)||!files.Any(f=>f.Name=="PBCord.dll"))continue;
+      foreach(var file in files)file.Delete();dir.Delete(false);
     }
    }catch(Exception ex){Log("Cleanup: "+ex.GetType().Name);}
   }
@@ -199,16 +200,25 @@ if(!simpleApproved){
    finally { if(File.Exists(temp)) File.Delete(temp); }
   }
   // Persist the exact selected bytes, not a mutable external build path.
-  static void PersistEntry(string year,Entry entry) {
-   var root=UpdateRoot(year);
-   var bytes=entry.Bytes;
-   string hash; using(var sha=SHA256.Create())hash=Convert.ToBase64String(sha.ComputeHash(bytes));
-   if(hash!=entry.Hash)throw new InvalidOperationException("Selected core file changed on disk.");
-   var id=Guid.NewGuid().ToString("N");
-   var folder=Path.Combine(root,id); Directory.CreateDirectory(folder);
-   File.WriteAllBytes(Path.Combine(folder,"PBCord.dll"),bytes);
-   Persist(year,id+Environment.NewLine+hash+Environment.NewLine+"selected");
-  }
+   static void PersistEntry(string year,Entry entry) {
+    var root=UpdateRoot(year);
+    var installed=Path.Combine(Path.GetDirectoryName(typeof(App).Assembly.Location),"PBCord.dll");
+    if(entry.Path!=null&&String.Equals(Path.GetFullPath(entry.Path),Path.GetFullPath(installed),StringComparison.OrdinalIgnoreCase)){
+     foreach(var name in new[]{"active.txt","active.txt.bak"}){var p=Path.Combine(root,name);if(File.Exists(p))File.Delete(p);}
+     return;
+    }
+    var bytes=entry.Bytes;
+    string hash; using(var sha=SHA256.Create())hash=Convert.ToBase64String(sha.ComputeHash(bytes));
+    if(hash!=entry.Hash)throw new InvalidOperationException("Selected core file changed on disk.");
+    if(!String.IsNullOrEmpty(entry.ApprovalId)&&HashHex(entry.PackageHash)&&entry.ApprovalChannel=="main"){
+     Persist(year,String.Join(Environment.NewLine,new[]{entry.ApprovalId,hash,entry.PackageHash,entry.A.GetName().Version.ToString(3),entry.ApprovalChannel}));
+     return;
+    }
+    var id=Guid.NewGuid().ToString("N");
+    var folder=Path.Combine(root,id); Directory.CreateDirectory(folder);
+    File.WriteAllBytes(Path.Combine(folder,"PBCord.dll"),bytes);
+    Persist(year,id+Environment.NewLine+hash+Environment.NewLine+"selected");
+   }
   static void Ensure(string year) {
    if(active!=null&&!recoveryPending)return;
    recoveryPending=false;
@@ -308,14 +318,8 @@ if(!simpleApproved){
   static void Rollback(string year,bool blockFailed) {
    if(History.Count==0)throw new InvalidOperationException("Нет предыдущего ядра.");
    var previous=History.Peek();
-#if REVIT2024
-   // Automatic emergency rollback restores the already accepted prior Entry;
-   // do not defer failure recovery or execute another unverified assembly.
-   if(!blockFailed)WorkerGate.Require("PBCord",typeof(App).Assembly.Location,active.Bytes,previous.Bytes,2);
-#else
-   if(active.Pe==null || previous.Pe==null)throw new RestartRequiredException("Нет метаданных для проверки отката.");
-   WFAS.HotUpdate.HotContractPeGate.InspectCore(previous.Bytes,"PBCord",year,null,active.Pe,null);
-#endif
+   // History contains only entries accepted by this session's loader.
+   if(!Loaded.Contains(previous))throw new RestartRequiredException("Откат возможен только к ранее принятой в этом сеансе версии.");
    ValidateLoaded(previous.A,year,previous.Hash,previous.Hash,null);
    if(File.Exists(BlockPath(year,previous.Hash)))throw new InvalidOperationException("Rollback target is blocked.");
    var failedHash=active.Hash;
@@ -325,14 +329,14 @@ if(!simpleApproved){
     try{PersistEntry(year,previous);}catch(Exception ex){persistenceFailure=ex;Log("Rollback persistence: "+ex.Message);}
    }else PersistEntry(year,previous);
    active=History.Pop();trial=false;
-   var request=activeRequestId;activeRequestId=null;
+   var request=activeRequestId;activeRequestId=active.ApprovalId;
    if(request!=null)try{WriteStatus(year,request,"rolled_back");}catch(Exception ex){Log("Rollback status: "+ex.Message);}
    // A duplicate accepted request may not have replaced the active pointer.
    try{
     string pending=Path.Combine(UpdateRoot(year),"pending.txt");
     if(File.Exists(pending)){
      var lines=File.ReadAllLines(pending);
-     if(lines.Length==2&&lines[1]==failedHash&&Guid.TryParseExact(lines[0],"N",out var id)){
+     if((lines.Length==2||lines.Length==5)&&lines[1]==failedHash&&Guid.TryParseExact(lines[0],"N",out var id)){
       string ack=Path.Combine(UpdateRoot(year),"status_"+id.ToString("N")+".txt");
       if(File.Exists(ack)&&File.ReadAllText(ack).Trim()=="activated")WriteStatus(year,id.ToString("N"),"rolled_back");
      }
