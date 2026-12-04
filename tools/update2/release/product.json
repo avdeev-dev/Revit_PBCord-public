@@ -1,0 +1,18 @@
+{
+  "product": "PBCord",
+  "repository": "avdeev-dev/Revit_PBCord-public",
+  "commit": "2736e1e7e8aeec9d22e82dc2cdebb8d41082de75",
+  "run": 47425031466,
+  "artifact": "PBCord-Update2-Revit",
+  "version": "0.7.3",
+  "loaderVersion": "0.7.2",
+  "contract": 2,
+  "folder": "PBCord",
+  "addin": "PBCord.addin",
+  "addinId": "9e82b65a-57a7-4dc3-8f2b-ff2e84e80b24",
+  "bootstrap": "PBCord.Bootstrap",
+  "loader": "PBCord.Loader",
+  "core": "PBCord",
+  "key": "PBCord.Update2",
+  "workflowId": 441396281
+}
