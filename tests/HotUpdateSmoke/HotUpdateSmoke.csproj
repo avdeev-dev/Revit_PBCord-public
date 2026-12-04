@@ -5,6 +5,8 @@
   <Compile Include="../../src/Loader/PublicUpdate/HotContractPolicy.cs" Link="HotContractPolicy.cs"/>
   <Compile Include="../../src/Loader/PublicUpdate/HotContractRuntimeGate.cs" Link="HotContractRuntimeGate.cs"/>
   <Compile Include="../../src/Loader/PublicUpdate/HotContractPeGate.cs" Link="HotContractPeGate.cs"/>
+  <Compile Include="../../src/Loader/PublicUpdate/SimpleUpdateApproval.cs" Link="SimpleUpdateApproval.cs"/>
+  <Compile Include="SimpleLifecycleTests.cs"/>
   <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute"><_Parameter1>RevitVersion</_Parameter1><_Parameter2>$(FixtureYear)</_Parameter2></AssemblyAttribute>
   <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute"><_Parameter1>WFASHotContractSchema</_Parameter1><_Parameter2>1</_Parameter2></AssemblyAttribute>
   <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute"><_Parameter1>WFASHotContractProduct</_Parameter1><_Parameter2>PBCord</_Parameter2></AssemblyAttribute>

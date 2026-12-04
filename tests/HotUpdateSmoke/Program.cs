@@ -16,6 +16,7 @@ class Program {
   LoaderStorageTests.Run();
   StorageProbe.Year=args.Length>1?args[1]:"2024";
   LifecycleTests.Run(args[0]);
+  SimpleLifecycleTests.Run(args[0]);
   Console.WriteLine("PASS: "+(count+2)+" policy/hash checks; not Revit runtime tests.");
  }
 }
