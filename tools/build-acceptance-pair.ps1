@@ -19,7 +19,7 @@ function Copy-Package([string]$v,[string]$kind) {
 & "$root/tools/ci-build.ps1" -RevitVersion $RevitVersion -SimpleHotUpdate
 Copy-Package $version 'candidate'
 if ($version -ne '0.7.3') { return }
-if ((Get-Content 'src/Loader/VERSION.txt' -Raw).Trim() -ne '0.7.1') { throw 'Unexpected pinned loader version' }
+if ((Get-Content 'src/Loader/VERSION.txt' -Raw).Trim() -ne '0.7.2') { throw 'Unexpected pinned loader version' }
 New-Item -ItemType Directory -Force "$out/baseline" | Out-Null
 try {
     [IO.File]::WriteAllText($versionFile,"0.7.2" + [Environment]::NewLine,[Text.Encoding]::ASCII)

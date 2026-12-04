@@ -295,6 +295,7 @@ if(!simpleApproved){
        ?ReadSimple(path,year,lines[1],id.ToString("N"),lines[4],lines[2],active.Bytes,active.A.GetName().Version,requestVersion)
        :Read(path,year,lines[1],String.Equals(active.Hash,lines[1],StringComparison.Ordinal)?null:active.A.GetName().Version);
       if(next!=active)Persist(year,simple?String.Join(Environment.NewLine,new[]{lines[0],lines[1],lines[2],lines[3],lines[4]}):lines[0]+Environment.NewLine+lines[1]);
+     if(next!=active) { History.Push(active); active=next; trial=true; }
      activeRequestId=id.ToString("N");
      status="activated";
      Log("Automatic activation "+Version(active));
