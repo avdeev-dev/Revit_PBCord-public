@@ -1,0 +1,11 @@
+{
+  "product": "PBCord",
+  "bootstrap": "PBCord.Bootstrap",
+  "loader": "PBCord.Loader",
+  "core": "PBCord",
+  "coreProject": "PBCord.csproj",
+  "loaderProject": "src/Loader/PBCord.Loader.csproj",
+  "coreOutput": "bin/Release",
+  "addin": "PBCord.addin",
+  "installFolder": "PBCord"
+}
