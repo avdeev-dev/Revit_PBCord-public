@@ -27,7 +27,7 @@ namespace PBCord.Loader {
  }
  internal static class Core {
   static readonly string[] Names={"PBCord.ClearHeightCommand","PBCord.LowHeightCommand","PBCord.AbCeilingCommand"};
-  sealed class Entry { public Assembly A; public string Hash; public string Path; public byte[] Bytes;
+  sealed class Entry { public Assembly A; public string Hash; public string Path; public byte[] Bytes; public string ApprovalId,ApprovalChannel,PackageHash;
 #if !REVIT2024
    public WFAS.HotUpdate.HotContractPeGate.Evidence Pe;
 #endif
@@ -46,6 +46,32 @@ namespace PBCord.Loader {
   sealed class RestartRequiredException:InvalidOperationException {public RestartRequiredException(string message):base(message){}}
   static string Meta(Assembly a,string key) => a.GetCustomAttributes<AssemblyMetadataAttribute>().FirstOrDefault(x=>x.Key==key)?.Value;
   static string Version(Entry e) => e.A.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? e.A.GetName().Version.ToString();
+   static bool HashHex(string value)=>value!=null&&value.Length==64&&value.All(Uri.IsHexDigit);
+   static byte[] ReadCoreBytes(string path) {
+    string full=Path.GetFullPath(path);
+    for(string p=full;!string.IsNullOrEmpty(p);p=Path.GetDirectoryName(p))
+     if(File.Exists(p)||Directory.Exists(p))
+      if((File.GetAttributes(p)&FileAttributes.ReparsePoint)!=0)throw new InvalidDataException("Reparse point is not allowed.");
+    using(var input=new FileStream(full,FileMode.Open,FileAccess.Read,FileShare.Read)){
+     if(input.Length<=0||input.Length>64L*1024*1024)throw new InvalidDataException("Invalid core size.");
+     var bytes=new byte[(int)input.Length];int offset=0;
+     while(offset<bytes.Length){int n=input.Read(bytes,offset,bytes.Length-offset);if(n==0)throw new EndOfStreamException();offset+=n;}
+     if(input.ReadByte()!=-1)throw new IOException("Core changed while reading.");
+     return bytes;
+    }
+   }
+   static Entry ReadSimple(string path,string year,string expectedHash,string requestId,string channel,string packageHash,
+      byte[] baseline,Version baselineVersion,Version candidateVersion) {
+    if(channel!="main"||!HashHex(packageHash)||baseline==null||baselineVersion==null||candidateVersion==null)
+     throw new RestartRequiredException("Incomplete WFAS-SIMPLE request context.");
+    byte[] candidate=ReadCoreBytes(path);
+    var approval=SimpleApprovalStore.Read(UpdateRoot(year),requestId);
+    approval.Require("PBCord",year,channel,requestId,packageHash,"upgrade",baselineVersion,candidateVersion,
+      ReadCoreBytes(typeof(App).Assembly.Location),baseline,candidate);
+    var entry=Read(path,year,expectedHash,baselineVersion,true);
+    entry.ApprovalId=requestId;entry.ApprovalChannel=channel;entry.PackageHash=packageHash;
+    return entry;
+   }
   static void Log(string s) { try { var dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PBCord"); Directory.CreateDirectory(dir); File.AppendAllText(Path.Combine(dir,"loader.log"),DateTime.Now.ToString("s")+" "+s+Environment.NewLine); } catch {} }
   static bool Unified(Assembly a,string year)=>WFAS.HotUpdate.HotContractRuntimeGate.MatchesAssembly(a,"PBCord",year);
   static bool RunningContract(string year)=>Unified(typeof(App).Assembly,year)&&(active==null||Unified(active.A,year));
@@ -76,7 +102,7 @@ namespace PBCord.Loader {
     throw new InvalidDataException("Signed release/core version mismatch.");
    return bytes;
   }
-  static Entry Read(string path,string year,string expectedHash=null,Version minimumExclusive=null) {
+  static Entry Read(string path,string year,string expectedHash=null,Version minimumExclusive=null,bool simpleApproved=false) {
    if(!RunningContract(year))throw new RestartRequiredException("Несовместимый контракт текущего сеанса.");
    if(new FileInfo(path).Length>64L*1024*1024)throw new InvalidOperationException("Core exceeds 64 MiB limit.");
    byte[] bytes;
@@ -89,8 +115,9 @@ namespace PBCord.Loader {
    string hash; using(var sha=SHA256.Create()) hash=Convert.ToBase64String(sha.ComputeHash(bytes));
    if(expectedHash!=null && !String.Equals(hash,expectedHash,StringComparison.Ordinal)) throw new InvalidOperationException("SHA256 mismatch");
    if(File.Exists(BlockPath(year,hash)))throw new InvalidOperationException("Core blocked after initialization failure.");
+if(!simpleApproved){
 #if REVIT2024
-   // A queued/recovered core may never bypass the accepted baseline or worker gate.
+   // A queued/recovered legacy core may never bypass the accepted baseline or worker gate.
    string installed=Path.Combine(Path.GetDirectoryName(typeof(App).Assembly.Location),"PBCord.dll");
    if(active==null && !string.Equals(Path.GetFullPath(path),Path.GetFullPath(installed),StringComparison.OrdinalIgnoreCase))
     throw new RestartRequiredException("Нет исходного установленного ядра для MetadataWorker.");
@@ -108,6 +135,7 @@ namespace PBCord.Loader {
     inspected=WFAS.HotUpdate.HotContractPeGate.InspectCore(bytes,"PBCord",year,null,active?.Pe,minimumExclusive);
    } catch(Exception) { throw new RestartRequiredException("Предварительная проверка метаданных ядра не пройдена. Требуется полная установка."); }
 #endif
+   }
    var old=Loaded.FirstOrDefault(x=>x.Hash==hash);
    if(old!=null) {
     ValidateLoaded(old.A,year,hash,expectedHash,minimumExclusive);
