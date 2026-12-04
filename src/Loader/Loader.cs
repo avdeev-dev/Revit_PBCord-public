@@ -65,7 +65,7 @@ namespace PBCord.Loader {
     if(channel!="main"||!HashHex(packageHash)||baseline==null||baselineVersion==null||candidateVersion==null)
      throw new RestartRequiredException("Incomplete WFAS-SIMPLE request context.");
     byte[] candidate=ReadCoreBytes(path);
-    var approval=SimpleApprovalStore.Read(UpdateRoot(year),requestId);
+    var approval=WFAS.HotUpdate.SimpleApprovalStore.Read(UpdateRoot(year),requestId);
     approval.Require("PBCord",year,channel,requestId,packageHash,"upgrade",baselineVersion,candidateVersion,
       ReadCoreBytes(typeof(App).Assembly.Location),baseline,candidate);
     var entry=Read(path,year,expectedHash,baselineVersion,true);
@@ -235,7 +235,7 @@ if(!simpleApproved){
       Entry next;
       if(lines.Length==5&&lines[4]=="main"&&HashHex(lines[2])){
        Version requestVersion;
-       if(!Version.TryParse(lines[3]+".0",out requestVersion)||requestVersion.ToString(3)!=lines[3])continue;
+       if(!System.Version.TryParse(lines[3]+".0",out requestVersion)||requestVersion.ToString(3)!=lines[3])continue;
        string job=Path.Combine(root,id.ToString("N"));
        string baselinePath=Path.Combine(job,"baseline.dll");
        byte[] baseline=ReadCoreBytes(baselinePath);
