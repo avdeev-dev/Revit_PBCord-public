@@ -235,7 +235,7 @@ if(!simpleApproved){
       Entry next;
       if(lines.Length==5&&lines[4]=="main"&&HashHex(lines[2])){
        Version requestVersion;
-       if(!System.System.Version.TryParse(lines[3]+".0",out requestVersion)||requestVersion.ToString(3)!=lines[3])continue;
+       if(!System.Version.TryParse(lines[3]+".0",out requestVersion)||requestVersion.ToString(3)!=lines[3])continue;
        string job=Path.Combine(root,id.ToString("N"));
        string baselinePath=Path.Combine(job,"baseline.dll");
        byte[] baseline=ReadCoreBytes(baselinePath);
@@ -278,7 +278,7 @@ if(!simpleApproved){
      if((lines.Length!=2&&lines.Length!=5)||!Guid.TryParseExact(lines[0],"N",out var id)) return;
      bool simple=lines.Length==5;
      Version requestVersion=null;
-     if(simple&&(!HashHex(lines[2])||lines[4]!="main"||!Version.TryParse(lines[3]+".0",out requestVersion)||requestVersion.ToString(3)!=lines[3]))return;
+     if(simple&&(!HashHex(lines[2])||lines[4]!="main"||!System.Version.TryParse(lines[3]+".0",out requestVersion)||requestVersion.ToString(3)!=lines[3]))return;
      string key=String.Join(":",lines);
     if(key==lastRequest) return;
     string ackPath=Path.Combine(root,"status_"+id.ToString("N")+".txt");
