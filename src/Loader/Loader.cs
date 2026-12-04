@@ -177,54 +177,23 @@ if(!simpleApproved){
     foreach(var name in new[]{"active.txt","pending.txt","active.txt.bak"}) {
      var pointer=Path.Combine(root,name);
      if(!File.Exists(pointer))continue;
-     var lines=File.ReadAllLines(pointer);
-     if(lines.Length<2||!Guid.TryParseExact(lines[0],"N",out var id))return;
-     keep.Add(id.ToString("N"));
-    }
-    foreach(var entry in Loaded)if(entry.Path!=null)keep.Add(Path.GetFileName(Path.GetDirectoryName(entry.Path)));
-    foreach(var dir in new DirectoryInfo(root).GetDirectories()) {
-     if(!Guid.TryParseExact(dir.Name,"N",out _)||keep.Contains(dir.Name)||dir.LastWriteTimeUtc>DateTime.UtcNow.AddDays(-30))continue;
-     if((dir.Attributes&FileAttributes.ReparsePoint)!=0)continue;
-     if(!File.Exists(Path.Combine(root,"status_"+dir.Name+".txt")))continue;
-     var files=dir.GetFiles();
-     if(dir.GetDirectories().Length!=0||files.Length!=1||files[0].Name!="PBCord.dll"||(files[0].Attributes&FileAttributes.ReparsePoint)!=0)continue;
-     files[0].Delete();dir.Delete(false);
-    }
-   }catch(Exception ex){Log("Cleanup: "+ex.GetType().Name);}
-  }
-  static void Persist(string year,string value) {
-   string root=UpdateRoot(year); Directory.CreateDirectory(root);
-   string target=Path.Combine(root,"active.txt"),temp=target+"."+Guid.NewGuid().ToString("N");
-   try { File.WriteAllText(temp,value); if(File.Exists(target)) File.Replace(temp,target,target+".bak"); else File.Move(temp,target); }
-   finally { if(File.Exists(temp)) File.Delete(temp); }
-  }
-  // Persist the exact selected bytes, not a mutable external build path.
-  static void PersistEntry(string year,Entry entry) {
-   var root=UpdateRoot(year);
-   var bytes=entry.Bytes;
-   string hash; using(var sha=SHA256.Create())hash=Convert.ToBase64String(sha.ComputeHash(bytes));
-   if(hash!=entry.Hash)throw new InvalidOperationException("Selected core file changed on disk.");
-   var id=Guid.NewGuid().ToString("N");
-   var folder=Path.Combine(root,id); Directory.CreateDirectory(folder);
-   File.WriteAllBytes(Path.Combine(folder,"PBCord.dll"),bytes);
-   Persist(year,id+Environment.NewLine+hash+Environment.NewLine+"selected");
-  }
-  static void Ensure(string year) {
-   if(active!=null&&!recoveryPending)return;
-   recoveryPending=false;
-   Exception baseFailure=null;
-   if(active==null)try { active=Read(Path.Combine(Path.GetDirectoryName(typeof(App).Assembly.Location),"PBCord.dll"),year); }
-   catch(Exception ex){baseFailure=ex;Log("Installed core unavailable: "+ex.GetType().Name);}
-   string root=UpdateRoot(year);
-   foreach(var name in new[]{"active.txt","active.txt.bak"}) {
-    try {
-     var pointer=Path.Combine(root,name);
-     if(!File.Exists(pointer))continue;
-     var lines=File.ReadAllLines(pointer);
-     if((lines.Length!=2 && !(lines.Length==3 && lines[2]=="selected")) || !Guid.TryParseExact(lines[0],"N",out var id))continue;
-     var next=Read(Path.Combine(root,id.ToString("N"),"PBCord.dll"),year,lines[1],lines.Length==3?null:active?.A.GetName().Version);
-     if(next!=active){if(active!=null)History.Push(active);active=next;trial=History.Count>0;}
-     activeRequestId=lines.Length==2?id.ToString("N"):null;
+      var lines=File.ReadAllLines(pointer);
+      if(!Guid.TryParseExact(lines[0],"N",out var id))continue;
+      Entry next;
+      if(lines.Length==5&&lines[4]=="main"&&HashHex(lines[2])){
+       Version requestVersion;
+       if(!Version.TryParse(lines[3]+".0",out requestVersion)||requestVersion.ToString(3)!=lines[3])continue;
+       string job=Path.Combine(root,id.ToString("N"));
+       string baselinePath=Path.Combine(job,"baseline.dll");
+       byte[] baseline=ReadCoreBytes(baselinePath);
+       Version baselineVersion=AssemblyName.GetAssemblyName(baselinePath).Version;
+       next=ReadSimple(Path.Combine(job,"PBCord.dll"),year,lines[1],id.ToString("N"),lines[4],lines[2],baseline,baselineVersion,requestVersion);
+      }else{
+       if((lines.Length!=2&&!(lines.Length==3&&lines[2]=="selected")))continue;
+       next=Read(Path.Combine(root,id.ToString("N"),"PBCord.dll"),year,lines[1],lines.Length==3?null:active?.A.GetName().Version);
+      }
+      if(next!=active){if(active!=null)History.Push(active);active=next;trial=History.Count>0;}
+      activeRequestId=(lines.Length==2||lines.Length==5)?id.ToString("N"):null;
      if(name!="active.txt")Log("Recovered backup core pointer");
      return;
     }
@@ -252,9 +221,12 @@ if(!simpleApproved){
     if(!File.Exists(request)) return;
     using(var lease=new FileStream(Path.Combine(root,"publish.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None)){
     if(!File.Exists(request))return;
-    var lines=File.ReadAllLines(request);
-    if(lines.Length!=2 || !Guid.TryParseExact(lines[0],"N",out var id)) return;
-    string key=lines[0]+":"+lines[1];
+     var lines=File.ReadAllLines(request);
+     if((lines.Length!=2&&lines.Length!=5)||!Guid.TryParseExact(lines[0],"N",out var id)) return;
+     bool simple=lines.Length==5;
+     Version requestVersion=null;
+     if(simple&&(!HashHex(lines[2])||lines[4]!="main"||!Version.TryParse(lines[3]+".0",out requestVersion)||requestVersion.ToString(3)!=lines[3]))return;
+     string key=String.Join(":",lines);
     if(key==lastRequest) return;
     string ackPath=Path.Combine(root,"status_"+id.ToString("N")+".txt");
     // A session-limit request becomes eligible again only after a new process/session.
@@ -264,9 +236,10 @@ if(!simpleApproved){
      Ensure(year);
      if(recoveryPending)return;
      string path=Path.Combine(root,id.ToString("N"),"PBCord.dll");
-     var next=Read(path,year,lines[1],String.Equals(active.Hash,lines[1],StringComparison.Ordinal)?null:active.A.GetName().Version);
-     if(next!=active)Persist(year,lines[0]+Environment.NewLine+lines[1]);
-     if(next!=active) { History.Push(active); active=next; trial=true; }
+      var next=simple
+       ?ReadSimple(path,year,lines[1],id.ToString("N"),lines[4],lines[2],active.Bytes,active.A.GetName().Version,requestVersion)
+       :Read(path,year,lines[1],String.Equals(active.Hash,lines[1],StringComparison.Ordinal)?null:active.A.GetName().Version);
+      if(next!=active)Persist(year,simple?String.Join(Environment.NewLine,new[]{lines[0],lines[1],lines[2],lines[3],lines[4]}):lines[0]+Environment.NewLine+lines[1]);
      activeRequestId=id.ToString("N");
      status="activated";
      Log("Automatic activation "+Version(active));
