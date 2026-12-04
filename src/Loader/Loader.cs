@@ -27,7 +27,7 @@ namespace PBCord.Loader {
  }
  internal static class Core {
   static readonly string[] Names={"PBCord.ClearHeightCommand","PBCord.LowHeightCommand","PBCord.AbCeilingCommand"};
-  sealed class Entry { public Assembly A; public string Hash; public string Path; public byte[] Bytes;
+  sealed class Entry { public Assembly A; public string Hash; public string Path; public byte[] Bytes; public string ApprovalId,ApprovalChannel,PackageHash;
 #if !REVIT2024
    public WFAS.HotUpdate.HotContractPeGate.Evidence Pe;
 #endif
@@ -46,6 +46,32 @@ namespace PBCord.Loader {
   sealed class RestartRequiredException:InvalidOperationException {public RestartRequiredException(string message):base(message){}}
   static string Meta(Assembly a,string key) => a.GetCustomAttributes<AssemblyMetadataAttribute>().FirstOrDefault(x=>x.Key==key)?.Value;
   static string Version(Entry e) => e.A.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? e.A.GetName().Version.ToString();
+   static bool HashHex(string value)=>value!=null&&value.Length==64&&value.All(Uri.IsHexDigit);
+   static byte[] ReadCoreBytes(string path) {
+    string full=Path.GetFullPath(path);
+    for(string p=full;!string.IsNullOrEmpty(p);p=Path.GetDirectoryName(p))
+     if(File.Exists(p)||Directory.Exists(p))
+      if((File.GetAttributes(p)&FileAttributes.ReparsePoint)!=0)throw new InvalidDataException("Reparse point is not allowed.");
+    using(var input=new FileStream(full,FileMode.Open,FileAccess.Read,FileShare.Read)){
+     if(input.Length<=0||input.Length>64L*1024*1024)throw new InvalidDataException("Invalid core size.");
+     var bytes=new byte[(int)input.Length];int offset=0;
+     while(offset<bytes.Length){int n=input.Read(bytes,offset,bytes.Length-offset);if(n==0)throw new EndOfStreamException();offset+=n;}
+     if(input.ReadByte()!=-1)throw new IOException("Core changed while reading.");
+     return bytes;
+    }
+   }
+   static Entry ReadSimple(string path,string year,string expectedHash,string requestId,string channel,string packageHash,
+      byte[] baseline,Version baselineVersion,Version candidateVersion) {
+    if(channel!="main"||!HashHex(packageHash)||baseline==null||baselineVersion==null||candidateVersion==null)
+     throw new RestartRequiredException("Incomplete WFAS-SIMPLE request context.");
+    byte[] candidate=ReadCoreBytes(path);
+    var approval=WFAS.HotUpdate.SimpleApprovalStore.Read(UpdateRoot(year),requestId);
+    approval.Require("PBCord",year,channel,requestId,packageHash,"upgrade",baselineVersion,candidateVersion,
+      ReadCoreBytes(typeof(App).Assembly.Location),baseline,candidate);
+    var entry=Read(path,year,expectedHash,baselineVersion,true);
+    entry.ApprovalId=requestId;entry.ApprovalChannel=channel;entry.PackageHash=packageHash;
+    return entry;
+   }
   static void Log(string s) { try { var dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PBCord"); Directory.CreateDirectory(dir); File.AppendAllText(Path.Combine(dir,"loader.log"),DateTime.Now.ToString("s")+" "+s+Environment.NewLine); } catch {} }
   static bool Unified(Assembly a,string year)=>WFAS.HotUpdate.HotContractRuntimeGate.MatchesAssembly(a,"PBCord",year);
   static bool RunningContract(string year)=>Unified(typeof(App).Assembly,year)&&(active==null||Unified(active.A,year));
@@ -76,7 +102,7 @@ namespace PBCord.Loader {
     throw new InvalidDataException("Signed release/core version mismatch.");
    return bytes;
   }
-  static Entry Read(string path,string year,string expectedHash=null,Version minimumExclusive=null) {
+  static Entry Read(string path,string year,string expectedHash=null,Version minimumExclusive=null,bool simpleApproved=false) {
    if(!RunningContract(year))throw new RestartRequiredException("Несовместимый контракт текущего сеанса.");
    if(new FileInfo(path).Length>64L*1024*1024)throw new InvalidOperationException("Core exceeds 64 MiB limit.");
    byte[] bytes;
@@ -89,8 +115,12 @@ namespace PBCord.Loader {
    string hash; using(var sha=SHA256.Create()) hash=Convert.ToBase64String(sha.ComputeHash(bytes));
    if(expectedHash!=null && !String.Equals(hash,expectedHash,StringComparison.Ordinal)) throw new InvalidOperationException("SHA256 mismatch");
    if(File.Exists(BlockPath(year,hash)))throw new InvalidOperationException("Core blocked after initialization failure.");
+#if !REVIT2024
+   WFAS.HotUpdate.HotContractPeGate.Evidence inspected=null;
+#endif
+if(!simpleApproved){
 #if REVIT2024
-   // A queued/recovered core may never bypass the accepted baseline or worker gate.
+   // A queued/recovered legacy core may never bypass the accepted baseline or worker gate.
    string installed=Path.Combine(Path.GetDirectoryName(typeof(App).Assembly.Location),"PBCord.dll");
    if(active==null && !string.Equals(Path.GetFullPath(path),Path.GetFullPath(installed),StringComparison.OrdinalIgnoreCase))
     throw new RestartRequiredException("Нет исходного установленного ядра для MetadataWorker.");
@@ -102,12 +132,12 @@ namespace PBCord.Loader {
     catch(Exception){throw new RestartRequiredException("MetadataWorker: предварительная проверка не пройдена. Требуется полная установка.");}
    }
 #else
-   WFAS.HotUpdate.HotContractPeGate.Evidence inspected;
    try {
     if(active!=null && active.Pe==null)throw new InvalidDataException("Missing active core metadata.");
     inspected=WFAS.HotUpdate.HotContractPeGate.InspectCore(bytes,"PBCord",year,null,active?.Pe,minimumExclusive);
    } catch(Exception) { throw new RestartRequiredException("Предварительная проверка метаданных ядра не пройдена. Требуется полная установка."); }
 #endif
+   }
    var old=Loaded.FirstOrDefault(x=>x.Hash==hash);
    if(old!=null) {
     ValidateLoaded(old.A,year,hash,expectedHash,minimumExclusive);
@@ -158,9 +188,10 @@ namespace PBCord.Loader {
      if(!Guid.TryParseExact(dir.Name,"N",out _)||keep.Contains(dir.Name)||dir.LastWriteTimeUtc>DateTime.UtcNow.AddDays(-30))continue;
      if((dir.Attributes&FileAttributes.ReparsePoint)!=0)continue;
      if(!File.Exists(Path.Combine(root,"status_"+dir.Name+".txt")))continue;
-     var files=dir.GetFiles();
-     if(dir.GetDirectories().Length!=0||files.Length!=1||files[0].Name!="PBCord.dll"||(files[0].Attributes&FileAttributes.ReparsePoint)!=0)continue;
-     files[0].Delete();dir.Delete(false);
+      var files=dir.GetFiles();
+      var allowed=new HashSet<string>(new[]{"PBCord.dll","package.zip","simple.approval","baseline.dll"},StringComparer.OrdinalIgnoreCase);
+      if(dir.GetDirectories().Length!=0||files.Length==0||files.Any(f=>!allowed.Contains(f.Name)||(f.Attributes&FileAttributes.ReparsePoint)!=0)||!files.Any(f=>f.Name=="PBCord.dll"))continue;
+      foreach(var file in files)file.Delete();dir.Delete(false);
     }
    }catch(Exception ex){Log("Cleanup: "+ex.GetType().Name);}
   }
@@ -171,16 +202,25 @@ namespace PBCord.Loader {
    finally { if(File.Exists(temp)) File.Delete(temp); }
   }
   // Persist the exact selected bytes, not a mutable external build path.
-  static void PersistEntry(string year,Entry entry) {
-   var root=UpdateRoot(year);
-   var bytes=entry.Bytes;
-   string hash; using(var sha=SHA256.Create())hash=Convert.ToBase64String(sha.ComputeHash(bytes));
-   if(hash!=entry.Hash)throw new InvalidOperationException("Selected core file changed on disk.");
-   var id=Guid.NewGuid().ToString("N");
-   var folder=Path.Combine(root,id); Directory.CreateDirectory(folder);
-   File.WriteAllBytes(Path.Combine(folder,"PBCord.dll"),bytes);
-   Persist(year,id+Environment.NewLine+hash+Environment.NewLine+"selected");
-  }
+   static void PersistEntry(string year,Entry entry) {
+    var root=UpdateRoot(year);
+    var installed=Path.Combine(Path.GetDirectoryName(typeof(App).Assembly.Location),"PBCord.dll");
+    if(entry.Path!=null&&String.Equals(Path.GetFullPath(entry.Path),Path.GetFullPath(installed),StringComparison.OrdinalIgnoreCase)){
+     foreach(var name in new[]{"active.txt","active.txt.bak"}){var p=Path.Combine(root,name);if(File.Exists(p))File.Delete(p);}
+     return;
+    }
+    var bytes=entry.Bytes;
+    string hash; using(var sha=SHA256.Create())hash=Convert.ToBase64String(sha.ComputeHash(bytes));
+    if(hash!=entry.Hash)throw new InvalidOperationException("Selected core file changed on disk.");
+    if(!String.IsNullOrEmpty(entry.ApprovalId)&&HashHex(entry.PackageHash)&&entry.ApprovalChannel=="main"){
+     Persist(year,String.Join(Environment.NewLine,new[]{entry.ApprovalId,hash,entry.PackageHash,entry.A.GetName().Version.ToString(3),entry.ApprovalChannel}));
+     return;
+    }
+    var id=Guid.NewGuid().ToString("N");
+    var folder=Path.Combine(root,id); Directory.CreateDirectory(folder);
+    File.WriteAllBytes(Path.Combine(folder,"PBCord.dll"),bytes);
+    Persist(year,id+Environment.NewLine+hash+Environment.NewLine+"selected");
+   }
   static void Ensure(string year) {
    if(active!=null&&!recoveryPending)return;
    recoveryPending=false;
@@ -192,11 +232,23 @@ namespace PBCord.Loader {
     try {
      var pointer=Path.Combine(root,name);
      if(!File.Exists(pointer))continue;
-     var lines=File.ReadAllLines(pointer);
-     if((lines.Length!=2 && !(lines.Length==3 && lines[2]=="selected")) || !Guid.TryParseExact(lines[0],"N",out var id))continue;
-     var next=Read(Path.Combine(root,id.ToString("N"),"PBCord.dll"),year,lines[1],lines.Length==3?null:active?.A.GetName().Version);
-     if(next!=active){if(active!=null)History.Push(active);active=next;trial=History.Count>0;}
-     activeRequestId=lines.Length==2?id.ToString("N"):null;
+      var lines=File.ReadAllLines(pointer);
+      if(!Guid.TryParseExact(lines[0],"N",out var id))continue;
+      Entry next;
+      if(lines.Length==5&&lines[4]=="main"&&HashHex(lines[2])){
+       Version requestVersion;
+       if(!System.Version.TryParse(lines[3]+".0",out requestVersion)||requestVersion.ToString(3)!=lines[3])continue;
+       string job=Path.Combine(root,id.ToString("N"));
+       string baselinePath=Path.Combine(job,"baseline.dll");
+       byte[] baseline=ReadCoreBytes(baselinePath);
+       Version baselineVersion=AssemblyName.GetAssemblyName(baselinePath).Version;
+       next=ReadSimple(Path.Combine(job,"PBCord.dll"),year,lines[1],id.ToString("N"),lines[4],lines[2],baseline,baselineVersion,requestVersion);
+      }else{
+       if((lines.Length!=2&&!(lines.Length==3&&lines[2]=="selected")))continue;
+       next=Read(Path.Combine(root,id.ToString("N"),"PBCord.dll"),year,lines[1],lines.Length==3?null:active?.A.GetName().Version);
+      }
+      if(next!=active){if(active!=null)History.Push(active);active=next;trial=History.Count>0;}
+      activeRequestId=(lines.Length==2||lines.Length==5)?id.ToString("N"):null;
      if(name!="active.txt")Log("Recovered backup core pointer");
      return;
     }
@@ -224,9 +276,12 @@ namespace PBCord.Loader {
     if(!File.Exists(request)) return;
     using(var lease=new FileStream(Path.Combine(root,"publish.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None)){
     if(!File.Exists(request))return;
-    var lines=File.ReadAllLines(request);
-    if(lines.Length!=2 || !Guid.TryParseExact(lines[0],"N",out var id)) return;
-    string key=lines[0]+":"+lines[1];
+     var lines=File.ReadAllLines(request);
+     if((lines.Length!=2&&lines.Length!=5)||!Guid.TryParseExact(lines[0],"N",out var id)) return;
+     bool simple=lines.Length==5;
+     Version requestVersion=null;
+     if(simple&&(!HashHex(lines[2])||lines[4]!="main"||!System.Version.TryParse(lines[3]+".0",out requestVersion)||requestVersion.ToString(3)!=lines[3]))return;
+     string key=String.Join(":",lines);
     if(key==lastRequest) return;
     string ackPath=Path.Combine(root,"status_"+id.ToString("N")+".txt");
     // A session-limit request becomes eligible again only after a new process/session.
@@ -236,8 +291,10 @@ namespace PBCord.Loader {
      Ensure(year);
      if(recoveryPending)return;
      string path=Path.Combine(root,id.ToString("N"),"PBCord.dll");
-     var next=Read(path,year,lines[1],String.Equals(active.Hash,lines[1],StringComparison.Ordinal)?null:active.A.GetName().Version);
-     if(next!=active)Persist(year,lines[0]+Environment.NewLine+lines[1]);
+      var next=simple
+       ?ReadSimple(path,year,lines[1],id.ToString("N"),lines[4],lines[2],active.Bytes,active.A.GetName().Version,requestVersion)
+       :Read(path,year,lines[1],String.Equals(active.Hash,lines[1],StringComparison.Ordinal)?null:active.A.GetName().Version);
+      if(next!=active)Persist(year,simple?String.Join(Environment.NewLine,new[]{lines[0],lines[1],lines[2],lines[3],lines[4]}):lines[0]+Environment.NewLine+lines[1]);
      if(next!=active) { History.Push(active); active=next; trial=true; }
      activeRequestId=id.ToString("N");
      status="activated";
@@ -264,14 +321,8 @@ namespace PBCord.Loader {
   static void Rollback(string year,bool blockFailed) {
    if(History.Count==0)throw new InvalidOperationException("Нет предыдущего ядра.");
    var previous=History.Peek();
-#if REVIT2024
-   // Automatic emergency rollback restores the already accepted prior Entry;
-   // do not defer failure recovery or execute another unverified assembly.
-   if(!blockFailed)WorkerGate.Require("PBCord",typeof(App).Assembly.Location,active.Bytes,previous.Bytes,2);
-#else
-   if(active.Pe==null || previous.Pe==null)throw new RestartRequiredException("Нет метаданных для проверки отката.");
-   WFAS.HotUpdate.HotContractPeGate.InspectCore(previous.Bytes,"PBCord",year,null,active.Pe,null);
-#endif
+   // History contains only entries accepted by this session's loader.
+   if(!Loaded.Contains(previous))throw new RestartRequiredException("Откат возможен только к ранее принятой в этом сеансе версии.");
    ValidateLoaded(previous.A,year,previous.Hash,previous.Hash,null);
    if(File.Exists(BlockPath(year,previous.Hash)))throw new InvalidOperationException("Rollback target is blocked.");
    var failedHash=active.Hash;
@@ -281,14 +332,14 @@ namespace PBCord.Loader {
     try{PersistEntry(year,previous);}catch(Exception ex){persistenceFailure=ex;Log("Rollback persistence: "+ex.Message);}
    }else PersistEntry(year,previous);
    active=History.Pop();trial=false;
-   var request=activeRequestId;activeRequestId=null;
+   var request=activeRequestId;activeRequestId=active.ApprovalId;
    if(request!=null)try{WriteStatus(year,request,"rolled_back");}catch(Exception ex){Log("Rollback status: "+ex.Message);}
    // A duplicate accepted request may not have replaced the active pointer.
    try{
     string pending=Path.Combine(UpdateRoot(year),"pending.txt");
     if(File.Exists(pending)){
      var lines=File.ReadAllLines(pending);
-     if(lines.Length==2&&lines[1]==failedHash&&Guid.TryParseExact(lines[0],"N",out var id)){
+     if((lines.Length==2||lines.Length==5)&&lines[1]==failedHash&&Guid.TryParseExact(lines[0],"N",out var id)){
       string ack=Path.Combine(UpdateRoot(year),"status_"+id.ToString("N")+".txt");
       if(File.Exists(ack)&&File.ReadAllText(ack).Trim()=="activated")WriteStatus(year,id.ToString("N"),"rolled_back");
      }

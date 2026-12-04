@@ -15,7 +15,7 @@ outer=(out/"SHA256.txt").read_text(encoding="ascii").strip()
 assert re.fullmatch(r"[a-fA-F0-9]{64}  "+re.escape(name),outer),"outer manifest"
 assert outer.split()[0].lower()==sha(archive.read_bytes()),"outer SHA256"
 expected={"PBCord/PBCord.dll","PBCord/PBCord.Loader.dll","PBCord.addin"}
-pins=package_worker.embedded_pins(root/"src/Loader/PublicUpdate/MetadataWorkerPackage.cs","PBCord",year)
+pins={} if "--simple" in sys.argv[2:] else package_worker.embedded_pins(root/"src/Loader/PublicUpdate/MetadataWorkerPackage.cs","PBCord",year)
 worker={"PBCord/MetadataWorker/"+n:h.lower() for n,h in pins.items()}
 expected.update(worker)
 with zipfile.ZipFile(archive) as z:

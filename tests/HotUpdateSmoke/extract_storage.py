@@ -6,7 +6,7 @@ end=source.index('  public static Result Manage(',start)
 methods=source[start:end]
 a=methods.index('  static void Log(')
 z=methods.index('  static bool Unified(',a)
-methods=methods[:a]+'  static void Log(string s) {}\n'+methods[z:]
+methods=methods[:a]+'  static void Log(string s) { Console.WriteLine(s); }\n'+methods[z:]
 # This harness exercises storage and the real PE policy, not the Windows
 # Worker subprocess or the unaccepted signed public activation candidate.
 a=methods.index('  // Candidate evidence only;')

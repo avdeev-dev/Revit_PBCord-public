@@ -3,7 +3,8 @@ param(
     [ValidateSet('2024','2025','2026','2027')]
     [string]$RevitVersion,
     [string]$WorkerRuntime = '',
-    [switch]$RequireApprovedWorker
+    [switch]$RequireApprovedWorker,
+    [switch]$SimpleHotUpdate
 )
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..')
@@ -36,13 +37,20 @@ Copy-Item $dll $plugin
 Copy-Item 'PBCord.addin' $stage
 
 
-# The common producer reads the exact reviewed pins compiled into this product.
-$workerArgs = @('tools/package_worker.py','attach',$stage,'src/Loader/PublicUpdate/MetadataWorkerPackage.cs','--product','PBCord','--year',$RevitVersion)
-if ($WorkerRuntime) { $workerArgs += @('--runtime',$WorkerRuntime) }
-if ($RequireApprovedWorker) { $workerArgs += '--require-approved' }
-$workerState = & python @workerArgs
-if ($LASTEXITCODE -ne 0) { throw 'Worker package validation failed' }
-if ($workerState -notin @('legacy-review-only','approved-closure','not-applicable')) { throw 'Unknown worker package state' }
+$workerState = 'not-applicable'
+if ($SimpleHotUpdate) {
+    $workerState = 'simple-external-approval'
+    $unexpectedWorker = Get-ChildItem $stage -File -Recurse | Where-Object { $_.Name -like 'MetadataWorker*' }
+    if ($unexpectedWorker) { throw 'Simple Hot Update package must not contain MetadataWorker files' }
+} else {
+    # The common producer reads the exact reviewed pins compiled into this product.
+    $workerArgs = @('tools/package_worker.py','attach',$stage,'src/Loader/PublicUpdate/MetadataWorkerPackage.cs','--product','PBCord','--year',$RevitVersion)
+    if ($WorkerRuntime) { $workerArgs += @('--runtime',$WorkerRuntime) }
+    if ($RequireApprovedWorker) { $workerArgs += '--require-approved' }
+    $workerState = & python @workerArgs
+    if ($LASTEXITCODE -ne 0) { throw 'Worker package validation failed' }
+    if ($workerState -notin @('legacy-review-only','approved-closure','not-applicable')) { throw 'Unknown worker package state' }
+}
 
 Get-ChildItem $stage -File -Recurse | Sort-Object FullName | ForEach-Object {
     $rel = [IO.Path]::GetRelativePath($stage,$_.FullName)
@@ -52,7 +60,7 @@ $zip = Join-Path $out ('PBCord_v{0}_Revit{1}.zip' -f $version,$RevitVersion)
 Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -Force
 "$((Get-FileHash $zip -Algorithm SHA256).Hash)  $(Split-Path $zip -Leaf)" | Set-Content (Join-Path $out 'SHA256.txt') -Encoding ascii
 'Compilation and packaging succeeded. Runtime and installation testing not performed.' | Add-Content $report
-@("Version=$version","Revit=$RevitVersion","Commit=$env:GITHUB_SHA","WorkerState=$workerState","PublicReleaseApproved=false","Compilation and packaging succeeded; runtime acceptance not performed.") | Set-Content (Join-Path $out 'BUILD_REPORT.txt') -Encoding ascii
+@("Version=$version; Revit=$RevitVersion; Commit=$env:GITHUB_SHA","Version=$version","Revit=$RevitVersion","Commit=$env:GITHUB_SHA","WorkerState=$workerState","PublicReleaseApproved=false","Compilation and packaging succeeded; runtime acceptance not performed.") | Set-Content (Join-Path $out 'BUILD_REPORT.txt') -Encoding ascii
 } finally {
     for ($attempt=0; $attempt -lt 5; $attempt++) {
         if (!(Test-Path $stage)) { break }
