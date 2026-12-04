@@ -115,6 +115,9 @@ namespace PBCord.Loader {
    string hash; using(var sha=SHA256.Create()) hash=Convert.ToBase64String(sha.ComputeHash(bytes));
    if(expectedHash!=null && !String.Equals(hash,expectedHash,StringComparison.Ordinal)) throw new InvalidOperationException("SHA256 mismatch");
    if(File.Exists(BlockPath(year,hash)))throw new InvalidOperationException("Core blocked after initialization failure.");
+#if !REVIT2024
+   WFAS.HotUpdate.HotContractPeGate.Evidence inspected=null;
+#endif
 if(!simpleApproved){
 #if REVIT2024
    // A queued/recovered legacy core may never bypass the accepted baseline or worker gate.
@@ -129,7 +132,6 @@ if(!simpleApproved){
     catch(Exception){throw new RestartRequiredException("MetadataWorker: предварительная проверка не пройдена. Требуется полная установка.");}
    }
 #else
-   WFAS.HotUpdate.HotContractPeGate.Evidence inspected;
    try {
     if(active!=null && active.Pe==null)throw new InvalidDataException("Missing active core metadata.");
     inspected=WFAS.HotUpdate.HotContractPeGate.InspectCore(bytes,"PBCord",year,null,active?.Pe,minimumExclusive);
