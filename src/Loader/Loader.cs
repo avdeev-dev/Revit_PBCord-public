@@ -235,7 +235,7 @@ if(!simpleApproved){
       Entry next;
       if(lines.Length==5&&lines[4]=="main"&&HashHex(lines[2])){
        Version requestVersion;
-       if(!System.Version.TryParse(lines[3]+".0",out requestVersion)||requestVersion.ToString(3)!=lines[3])continue;
+       if(!System.System.Version.TryParse(lines[3]+".0",out requestVersion)||requestVersion.ToString(3)!=lines[3])continue;
        string job=Path.Combine(root,id.ToString("N"));
        string baselinePath=Path.Combine(job,"baseline.dll");
        byte[] baseline=ReadCoreBytes(baselinePath);
