@@ -1,0 +1,5 @@
+{
+  "next": "0.7.4",
+  "coreProject": "PBCord.csproj",
+  "coreOutput": "bin/Release"
+}
