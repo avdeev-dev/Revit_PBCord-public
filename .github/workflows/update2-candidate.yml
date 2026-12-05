@@ -1,8 +1,8 @@
-name: PBCord Update 2.0 candidate
+name: PBCord Update 2.1 candidate
 on:
   workflow_dispatch:
   push:
-    branches: ['dev/update-2.0']
+    branches: ['dev/update-2.1']
 permissions:
   contents: read
 jobs:

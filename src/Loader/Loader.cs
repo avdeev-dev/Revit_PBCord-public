@@ -16,7 +16,7 @@ namespace PBCord.Loader {
    Add(p,"PB_Low","Проверка занижения\nвысот ПЧ",typeof(Low)); Add(p,"PB_Ceil","Проверка ВИС в\nзапотолочном пространстве",typeof(Ceil));
    var edit=app.CreateRibbonPanel("PBCord", "Результаты");
    Add(edit,"PB_Edit","Редактирование\nрезультатов",typeof(Edit));
-   var d=app.CreateRibbonPanel("PBCord","Сервис"); Add(d,"PB_Update","Обновить",typeof(PublicUpdateCommand)); Add(d,"PB_Back","Откат\nядра",typeof(Back)); Add(d,"PB_Info","Версия\nядра",typeof(Info));
+   var d=app.CreateRibbonPanel("PBCord","Сервис"); Add(d,"PB_Update","Обновить",typeof(PublicUpdateCommand)); if(!WFAS.Update.Revit.VersionedPort.Active){ Add(d,"PB_Back","Откат\nядра",typeof(Back)); Add(d,"PB_Info","Версия\nядра",typeof(Info)); }
    app.Idling += OnIdle;
    return Result.Succeeded;
   }

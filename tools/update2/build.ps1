@@ -46,7 +46,7 @@ function RequireVersion([string]$Path,[string]$Version){
     if([Reflection.AssemblyName]::GetAssemblyName((Resolve-Path $Path).Path).Version.ToString() -ne $Version){throw "Unexpected version: $Path"}
 }
 Build "src/Bootstrap/$($p.bootstrap).csproj" $v $lv
-RequireVersion $bootDll '2.0.0.0'
+RequireVersion $bootDll '2.1.0.0'
 Build $p.loaderProject $v $lv
 RequireVersion $loaderDll "$lv.0"
 function Stage([string]$Version,[string]$Name,[string]$LoaderSource){
