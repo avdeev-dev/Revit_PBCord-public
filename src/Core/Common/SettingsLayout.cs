@@ -34,7 +34,7 @@ namespace PBCord
     internal sealed class SettingsPanel : SettingsNode {}
     internal sealed class SettingsLabel : SettingsNode {}
     internal sealed class SettingsText : SettingsNode {}
-    internal enum SettingsAction { None, SelectAllWorksets, ClearWorksets, RefreshWorksets, PickLevels, PickColor }
+    internal enum SettingsAction { None, SelectAllWorksets, ClearWorksets, RefreshWorksets, PickLevels, PickColor, PickRoomGroups }
     internal sealed class SettingsButton : SettingsNode { internal SettingsAction Action; }
     internal class SettingsToggle : SettingsNode
     {

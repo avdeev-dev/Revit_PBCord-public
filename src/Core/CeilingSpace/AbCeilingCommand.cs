@@ -105,9 +105,9 @@ namespace PBCord
                         diagnostics.Metric("analysis_ms", timer.ElapsedMilliseconds);
                         timer.Restart();
                         operation.Token.ThrowIfCancellationRequested();
-                        var labels = AbCeilingService.MakeLabels(doc, current, f.Options, log);
+                        var labels = AbCeilingService.MakeLabels(doc, current, f.Options, log, f.Sources, progress);
                         if (avf) log.Add(AvfPreview.Draw(doc, selected, current.SelectMany(z => z.Parts).Select(p => p.Point)));
-                        else if (labels.Count > 0 || f.Options.DeleteOld)
+                        else if (labels.Count > 0 || (f.Options.DeleteOld && !f.Options.UseRoomFilter))
                             AbCeilingService.Draw(doc, selected, current, labels, f.Options, f.Sources, log);
                         diagnostics.Metric("results_ms", timer.ElapsedMilliseconds);
                         diagnostics.Metric("view_targets", current.Count);
