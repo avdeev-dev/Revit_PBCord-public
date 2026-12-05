@@ -1,0 +1,28 @@
+{
+  "product": "PBCord",
+  "repository": "avdeev-dev/Revit_PBCord-public",
+  "tag": "v0.7.4-alpha",
+  "commit": "ccf79d728a0b498f0eb44fdf61c350fa4df1e88d",
+  "version": "0.7.4",
+  "next": "0.7.5",
+  "loaderVersion": "0.7.2",
+  "contract": 2,
+  "assets": {
+    "2024": {
+      "zip": "97fc9b5b89d7a4db177135ce0595452a259c65b041ebbfd08a5f24f85568be55",
+      "descriptor": "389d80a8773f7a38b899a552025b911b4fa01a317d7e8d84441ee58136f4b91d"
+    },
+    "2025": {
+      "zip": "34a4301d78dc78dc532219cda46b8612918a020b7ce3b2199d2a335725586436",
+      "descriptor": "9c2e99f270b88857f26bff1c60fde7fcbcd80f5c938c6e044d4dbfd93584c43d"
+    },
+    "2026": {
+      "zip": "ecbf24ba9063e29fe0236212cfd8f08ece06765a7051e36c0705d3c3df97dca3",
+      "descriptor": "e0f6c4b4873bd92d21ac77cda95521f13620c571c7e7b219dd3a27abf4477486"
+    },
+    "2027": {
+      "zip": "d95ec44c39f249e141743db577890b161bb3fa57025d4655460a3211ce727132",
+      "descriptor": "e322717ed9ffef2688b1a7db5087e8a93d4732238f053a7c69416c7eda35d434"
+    }
+  }
+}
