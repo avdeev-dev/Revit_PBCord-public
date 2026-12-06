@@ -46,6 +46,15 @@ static class ViewStateTests {
   viewRows[1].Selected=true;viewRows[1].Selected=true;
   Check(viewChanges==1&&viewRows.Where(r=>r.Matches("ОВ")).Single().Index==0&&viewRows.Count(r=>r.Selected)==2,"batch view selection independent of search");
   Check(viewRows.Where(r=>r.Selected).Select(r=>r.Index).SequenceEqual(new[]{0,1}),"batch view preserves source order");
+  var roomGroups=RoomNameGroups.Group(new[]{" Санузел МГН ","санузел мгн","Коридор",""," "});
+  Check(roomGroups.Count==2&&roomGroups.Single(g=>g.name=="Санузел МГН").count==2,"room grouping by name");
+  var roomNames=new HashSet<string>(new[]{"Коридор|1","Санузел % МГН","Лифтовой холл"},StringComparer.OrdinalIgnoreCase);
+  Check(RoomNameGroups.Decode(RoomNameGroups.Encode(roomNames)).SetEquals(roomNames),"room group profile roundtrip");
+  Check(RoomNameGroups.ContainsAll(new[]{"АР","ВК"},new[]{"ар"})&&!RoomNameGroups.ContainsAll(new[]{"АР"},new[]{"ВК"}),"stale room group rejected");
+  Check(RoomNameGroups.Decode("").Count==0,"empty group selection remains empty");
+  Check(RoomNameGroups.FloorMayIncludeCeiling("AR",-2000032,"","AR",-2000032,"ceiling"),"same category and all worksets rejected");
+  Check(!RoomNameGroups.FloorMayIncludeCeiling("AR",-2000032,"floor","AR",-2000032,"ceiling")&&
+        !RoomNameGroups.FloorMayIncludeCeiling("AR",-2000032,"","AR2",-2000032,""),"distinct floor scopes allowed");
   var categories=new CategorySelectionState();categories.Add("Трубы",true);int changes=0;
   categories.Items[0].PropertyChanged+=(s,e)=>changes++;
   categories.SetItemChecked(0,false);categories.SetItemChecked(0,false);

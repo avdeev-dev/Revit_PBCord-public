@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Autodesk.Revit.DB;
+using Autodesk.Revit.DB.Architecture;
 using Autodesk.Revit.DB.ExtensibleStorage;
 
 namespace PBCord
@@ -48,7 +49,11 @@ namespace PBCord
         public bool SpreadLabels = true;
         public bool LightGraphics = true;
         public int HeightFrom;                 // 0 — от уровня; 1 — от перекрытия АР (нет — от уровня); 2 — только от перекрытия
-        public string FloorWorkset = "2_Архитектуры";
+        public string FloorWorkset = "";
+        public string FloorLink = "", RoomLink = "";
+        public long FloorCategoryId;
+        public bool ExcludeFloorGeometry, UseRoomFilter;
+        public HashSet<string> RoomNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         public bool AreaMode;
         public Box? Area;
     }
@@ -138,7 +143,7 @@ namespace PBCord
 
         // ============================================================ геометрия и служебное
 
-        static List<Solid> Solids(Element e, Transform tr, Action checkpoint = null)
+        static List<Solid> Solids(Element e, Transform tr, Action checkpoint = null, bool strict = false)
         {
             var list = new List<Solid>();
             void Walk(GeometryElement ge)
@@ -154,7 +159,7 @@ namespace PBCord
             }
             try { Walk(e.get_Geometry(new Options { DetailLevel = ViewDetailLevel.Fine })); }
             catch (OperationCanceledException) { throw; }
-            catch { }
+            catch when (!strict) { }
             return list;
         }
 
@@ -388,6 +393,16 @@ namespace PBCord
             Box hotB = res[0].B;
             foreach (var c in res.Skip(1)) hotB = Union(hotB, c.B);
 
+            // Architecture geometry is read on the command thread, scoped to this view.
+            if(o.ExcludeFloorGeometry&&global::PBCord.RoomNameGroups.FloorMayIncludeCeiling(o.FloorLink,o.FloorCategoryId,o.FloorWorkset,o.CeilingLink,o.CeilingCategoryId,o.CeilingWorkset))
+                throw new InvalidOperationException("Настройки пола включают категорию и рабочий набор потолка. Выберите отдельную геометрию пола.");
+            var floors=o.ExcludeFloorGeometry?CollectFloors(o,sources,log,pr):new List<AbFloor>();
+            if(o.ExcludeFloorGeometry&&floors.Count==0)throw new InvalidOperationException("Не найдена объёмная геометрия выбранного пола АР.");
+            var floorGrid=new WFAS.Geometry.SpatialGrid2D<AbFloor>(cell);
+            foreach(var f in floors){pr.Report(0);if(OverlapXY(f.B,hotB))floorGrid.Add(f,f.B.ToBounds());}
+            var rooms=o.UseRoomFilter?CollectRoomMasks(o,sources,res,pr):new List<AbRoomMask>();
+            if(o.UseRoomFilter)log.Add($"Групп помещений: {o.RoomNames.Count}; масок на проверяемом виде: {rooms.Count}.");
+
             // 3. элементы-источники рядом (индекс по сетке)
             double sinMax = Math.Sin(o.VerticalDeg * Math.PI / 180);
             var filter = new ElementMulticategoryFilter(o.Categories);
@@ -437,10 +452,12 @@ namespace PBCord
             var solCache = new Dictionary<(ElementId, (int, int)), List<Solid>>();
             long cacheHits=0, cacheMisses=0, cacheRefs=0;
             pr.Phase("Проверка зазоров у потолков…", res.Count);
-            int n = 0, below = 0, above = 0, cross = 0, noBody = 0;
+            int n = 0, below = 0, above = 0, cross = 0, noBody = 0, floorExcluded=0, floorTrimmed=0, roomSkipped=0;
             foreach (var c in res)
             {
                 pr.Report(++n);
+                var selectedRooms=o.UseRoomFilter?rooms.Where(r=>OverlapXY(r.B,c.B)&&r.B.MinZ<=c.BottomZ+tol&&r.B.MaxZ>=c.BottomZ-tol).ToList():null;
+                if(o.UseRoomFilter&&selectedRooms.Count==0)continue;
                 var seen = new HashSet<(ElementId, (int, int))>();
                 foreach (var cellKey in grid.Keys(c.B.ToBounds()))
                     {
@@ -457,12 +474,32 @@ namespace PBCord
                             if (!solCache.TryGetValue(key, out var sols))
                             {
                                 cacheMisses++;
-                                solCache[key] = sols = Solids(cand.e, cand.tr, () => pr.Report(n));
-                                cacheRefs+=sols.Count;
+                                sols=Solids(cand.e,cand.tr,()=>pr.Report(n),o.ExcludeFloorGeometry||o.UseRoomFilter);
+                                if(sols.Count==0)noBody++;
+                                else if(o.ExcludeFloorGeometry)
+                                {
+                                    var candidates=new List<AbFloor>();var uniqueFloors=new HashSet<AbFloor>();
+                                    foreach(var cellId in floorGrid.Keys(cand.hb.ToBounds()))
+                                    {
+                                        pr.Report(n);
+                                        if(floorGrid.TryGetValue(cellId,out var fs))foreach(var floor in fs)if(uniqueFloors.Add(floor))candidates.Add(floor);
+                                    }
+                                    bool changed;
+                                    try{sols=SubtractFloors(sols,candidates,()=>pr.Report(n),out changed);}
+                                    catch(OperationCanceledException){throw;}
+                                    catch(Exception ex){throw new InvalidOperationException($"Не удалось исключить геометрию пола для элемента {cand.e.Id.Value}. Проверка отменена, прежние результаты сохранены.",ex);}
+                                    if(sols.Count==0)floorExcluded++;else if(changed)floorTrimmed++;
+                                }
+                                solCache[key]=sols;cacheRefs+=sols.Count;
                             }
                             else cacheHits++;
-                            if (sols.Count == 0) { noBody++; continue; }
-                            foreach (var s in sols)
+                            if(sols.Count==0)continue;
+                            List<Solid> scoped;
+                            try{scoped=o.UseRoomFilter?ClipToRooms(sols,selectedRooms,()=>pr.Report(n)):sols;}
+                            catch(OperationCanceledException){throw;}
+                            catch(Exception ex){throw new InvalidOperationException($"Не удалось ограничить геометрию элемента {cand.e.Id.Value} помещениями. Проверка отменена, прежние результаты сохранены.",ex);}
+                            if(scoped.Count==0){roomSkipped++;continue;}
+                            foreach (var s in scoped)
                             {
                                 pr.Report(n);
                                 var sb = SolidBox(s);
@@ -496,6 +533,11 @@ namespace PBCord
             diagnostics?.Metric("solid_cache_refs", cacheRefs);
             diagnostics?.Metric("cached_elements", solCache.Count);
             diagnostics?.Metric("missing_solid_candidates", noBody);
+            diagnostics?.Metric("floor_excluded",floorExcluded);
+            diagnostics?.Metric("floor_trimmed",floorTrimmed);
+            diagnostics?.Metric("room_skipped",roomSkipped);
+            if(o.ExcludeFloorGeometry)log.Add($"Пол АР: полностью исключено {floorExcluded}, частично обрезано {floorTrimmed} элементов.");
+            if(o.UseRoomFilter)log.Add($"Вне выбранных помещений пропущено сопоставлений: {roomSkipped}.");
             log.Add($"Геометрическая проверка: {geometryTimer.ElapsedMilliseconds} мс; кэш тел: {solCache.Count} элементов.");
             void AddPart(AbCeil cz, (Element e, AbSource src, Transform tr, Box hb, XYZ axis, string kind, (int source, int instance) slot) cand,
                          Solid s, Box sb, string rel)
@@ -529,12 +571,12 @@ namespace PBCord
         /// Марки — как в блоке «Занижение высот»: группа участков рядом подписывается вместе,
         /// одинаковые марки ближе DedupeMm убираются, отметка — от уровня или от перекрытия АР.
         /// </summary>
-        public static List<AbLabel> MakeLabels(Document doc, List<AbCeil> ceils, AbOptions o, List<string> log)
+        public static List<AbLabel> MakeLabels(Document doc, List<AbCeil> ceils, AbOptions o, List<string> log, List<AbSource> sources, IProgressSink progress)
         {
             var res = new List<AbLabel>();
             var ru = CultureInfo.GetCultureInfo("ru-RU");
             var levels = Levels(doc, o);
-            var floors = o.HeightFrom > 0 ? CollectFloors(doc, o, log) : new List<AbFloor>();
+            var floors = o.HeightFrom > 0 ? CollectFloors(o,sources,log,progress) : new List<AbFloor>();
             int fromFloor = 0, fromLevel = 0, noBase = 0;
 
             string H(AbPart p)
@@ -670,7 +712,7 @@ namespace PBCord
                     catch { }
                 }
 
-                var keep = o.DeleteOld ? DeleteOld(doc, view, o.Area) : StoredIds(doc, view);
+                var keep = o.DeleteOld && !o.UseRoomFilter ? DeleteOld(doc, view, o.Area) : StoredIds(doc, view);
                 var patterns = HighlightService.Patterns(doc);
                 ElementId solid = patterns.FirstOrDefault(p => p.Solid)?.Id ?? ElementId.InvalidElementId;
                 ElementId ceilPat = patterns.FirstOrDefault(p => !p.Solid && p.Name == o.CeilPattern)?.Id ?? solid;
@@ -690,7 +732,7 @@ namespace PBCord
 
                 foreach (var c in ceils.Where(c => c.Hit))
                 {
-                    if (o.PaintCeiling)
+                    if (o.PaintCeiling && !o.UseRoomFilter)
                         foreach (var s in c.Solids)
                             foreach (var loops in Footprint(s, z0, minEdge))
                                 Make(ceilType, loops);
@@ -926,33 +968,137 @@ namespace PBCord
         // ============================================================ перекрытия АР для отметок
 
         sealed class AbFloor { public List<Solid> Solids; public Box B; }
+        sealed class AbRoomMask { public Solid Solid; public Box B; }
+        static bool OverlapXYZ(Box a,Box b)=>OverlapXY(a,b)&&a.MinZ<=b.MaxZ&&a.MaxZ>=b.MinZ;
+        static bool HasVolume(Solid s)=>s!=null&&s.Faces.Size>0&&s.Volume>1e-9;
 
-        static List<AbFloor> CollectFloors(Document doc, AbOptions o, List<string> log)
+        static List<AbFloor> CollectFloors(AbOptions o,List<AbSource> sources,List<string> log,IProgressSink pr)
         {
-            var res = new List<AbFloor>();
-            string ws = (o.FloorWorkset ?? "").Trim();
-            foreach (RevitLinkInstance li in new FilteredElementCollector(doc).OfClass(typeof(RevitLinkInstance)))
-            {
-                var ld = li.GetLinkDocument();
-                if (ld == null) continue;
-                if (ws.Length > 0 && !ld.IsWorkshared) continue;
-                var tr = li.GetTotalTransform();
-                foreach (Element e in new FilteredElementCollector(ld).OfCategory(BuiltInCategory.OST_Floors).WhereElementIsNotElementType())
+            var result=new List<AbFloor>();int missing=0;
+            var src=sources.FirstOrDefault(s=>!s.IsHost&&s.Key==o.FloorLink);
+            if(src?.Doc==null||o.FloorCategoryId==0||o.FloorCategoryId==ElementId.InvalidElementId.Value)
+                throw new InvalidOperationException("Модель или категория пола АР недоступна.");
+            string ws=(o.FloorWorkset??"").Trim();
+            foreach(var tr in src.Transforms)
+                foreach(Element e in new FilteredElementCollector(src.Doc).OfCategoryId(new ElementId(o.FloorCategoryId)).WhereElementIsNotElementType())
                 {
-                    if (ws.Length > 0 && !string.Equals((WorksetName(e) ?? "").Trim(), ws, StringComparison.CurrentCultureIgnoreCase)) continue;
-                    var sol = Solids(e, tr);
-                    if (sol.Count == 0) continue;
-                    var b = SolidBox(sol[0]);
-                    foreach (var x in sol.Skip(1)) b = Union(b, SolidBox(x));
-                    res.Add(new AbFloor { Solids = sol, B = b });
+                    pr.Report(0);
+                    if(Excluded(e)||ws.Length>0&&!string.Equals((WorksetName(e)??"").Trim(),ws,StringComparison.OrdinalIgnoreCase))continue;
+                    var solids=Solids(e,tr,()=>pr.Report(0),o.ExcludeFloorGeometry);
+                    if(solids.Count==0){missing++;continue;}
+                    var box=SolidBox(solids[0]);
+                    foreach(var solid in solids.Skip(1))box=Union(box,SolidBox(solid));
+                    result.Add(new AbFloor{Solids=solids,B=box});
+                }
+            log.Add($"Пол АР: элементов с объёмом {result.Count}; без объёма {missing}.");
+            return result;
+        }
+
+        static List<Solid> Pieces(Solid solid)
+        {
+            if(!HasVolume(solid))return new List<Solid>();
+            var pieces=SolidUtils.SplitVolumes(solid).Where(HasVolume).ToList();
+            if(pieces.Count==0)throw new InvalidOperationException("Не удалось разделить объём.");
+            return pieces;
+        }
+        static List<Solid> SubtractFloors(List<Solid> source,IEnumerable<AbFloor> floors,Action checkpoint,out bool changed)
+        {
+            changed=false;var current=source;
+            foreach(var floor in floors)
+                foreach(var mask in floor.Solids)
+                {
+                    checkpoint();var next=new List<Solid>();var mb=SolidBox(mask);
+                    foreach(var body in current)
+                    {
+                        checkpoint();
+                        if(!OverlapXYZ(SolidBox(body),mb)){next.Add(body);continue;}
+                        var difference=BooleanOperationsUtils.ExecuteBooleanOperation(body,mask,BooleanOperationsType.Difference);
+                        if(!HasVolume(difference)){changed=true;continue;}
+                        if(difference.Volume<body.Volume-1e-9){changed=true;next.AddRange(Pieces(difference));}
+                        else next.Add(body);
+                    }
+                    current=next;
+                    if(current.Count==0)return current;
+                }
+            return current;
+        }
+
+        static IEnumerable<Room> PlacedRooms(Document doc)=>
+            new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_Rooms).WhereElementIsNotElementType()
+                .OfType<Room>().Where(r=>r.Location!=null&&r.Area>1e-9);
+        static string RoomName(Room room)=>global::PBCord.RoomNameGroups.Normalize(room.get_Parameter(BuiltInParameter.ROOM_NAME)?.AsString());
+        internal static List<(string name,int count)> RoomNameGroups(Document doc)=>global::PBCord.RoomNameGroups.Group(PlacedRooms(doc).Select(RoomName));
+
+        static List<AbRoomMask> CollectRoomMasks(AbOptions o,List<AbSource> sources,List<AbCeil> ceilings,IProgressSink pr)
+        {
+            var src=sources.FirstOrDefault(s=>!s.IsHost&&s.Key==o.RoomLink);
+            if(src?.Doc==null||o.RoomNames.Count==0)throw new InvalidOperationException("Не выбраны группы помещений АР.");
+            var result=new List<AbRoomMask>();
+            double tol=U.Mm(1);
+            foreach(var room in PlacedRooms(src.Doc))
+            {
+                pr.Report(0);
+                if(!o.RoomNames.Contains(RoomName(room)))continue;
+                var bb=room.get_BoundingBox(null);
+                if(bb==null)throw new InvalidOperationException("Не удалось определить границы выбранного помещения.");
+                foreach(var tr in src.Transforms)
+                {
+                    pr.Report(0);var box=Box.FromBoundingBox(bb,tr);
+                    var matching=ceilings.Where(c=>OverlapXY(c.B,box)&&box.MinZ<=c.BottomZ+tol&&box.MaxZ>=c.BottomZ-tol).ToList();
+                    if(matching.Count==0)continue;
+                    double maxTop=matching.Max(c=>c.TopZ)+U.Mm(Math.Max(0,o.GapMm))+tol;
+                    // The room footprint is projected upwards only to the relevant ceiling/gap range.
+                    // Geometry stays in host coordinates; no room-name or centre-point heuristic.
+                    var segments=room.GetBoundarySegments(new SpatialElementBoundaryOptions());
+                    if(segments==null||segments.Count==0)throw new InvalidOperationException("Не удалось получить контур выбранного помещения.");
+                    var loops=new List<CurveLoop>();
+                    double bottom=box.MinZ;
+                    foreach(var boundary in segments)
+                    {
+                        var loop=new CurveLoop();
+                        foreach(var segment in boundary)
+                        {
+                            pr.Report(0);
+                            var curve=segment.GetCurve().CreateTransformed(tr);
+                            var move=Transform.CreateTranslation(new XYZ(0,0,bottom-curve.GetEndPoint(0).Z));
+                            loop.Append(curve.CreateTransformed(move));
+                        }
+                        loops.Add(loop);
+                    }
+                    var solid=GeometryCreationUtilities.CreateExtrusionGeometry(loops,XYZ.BasisZ,maxTop-bottom);
+                    result.Add(new AbRoomMask{Solid=solid,B=box});
                 }
             }
-            if (o.HeightFrom > 0)
-                log.Add(res.Count > 0
-                    ? $"Отметки — от перекрытий АР: {res.Count} шт." + (ws.Length > 0 ? $" (рабочий набор «{ws}»)" : "") + "."
-                    : $"Перекрытия АР" + (ws.Length > 0 ? $" в рабочем наборе «{ws}»" : "") + " не найдены — отметки " +
-                      (o.HeightFrom == 2 ? "не определены («?»)." : "от уровней."));
-            return res;
+            return result;
+        }
+
+        static List<Solid> ClipToRooms(List<Solid> bodies,List<AbRoomMask> rooms,Action checkpoint)
+        {
+            var result=new List<Solid>();
+            foreach(var body in bodies)
+            {
+                var box=SolidBox(body);
+                // Subtract each accepted intersection from the remaining body to avoid duplicate
+                // pieces when rooms from different phases/instances overlap.
+                var remaining=new List<Solid>{body};
+                foreach(var room in rooms)
+                {
+                    checkpoint();if(!OverlapXY(box,room.B))continue;
+                    var next=new List<Solid>();
+                    foreach(var piece in remaining)
+                    {
+                        checkpoint();
+                        if(!OverlapXYZ(SolidBox(piece),SolidBox(room.Solid))){next.Add(piece);continue;}
+                        var intersection=BooleanOperationsUtils.ExecuteBooleanOperation(piece,room.Solid,BooleanOperationsType.Intersect);
+                        if(!HasVolume(intersection)){next.Add(piece);continue;}
+                        result.AddRange(Pieces(intersection));
+                        if(intersection.Volume<piece.Volume-1e-9)
+                            next.AddRange(Pieces(BooleanOperationsUtils.ExecuteBooleanOperation(piece,room.Solid,BooleanOperationsType.Difference)));
+                    }
+                    remaining=next;if(remaining.Count==0)break;
+                }
+            }
+            return result;
         }
 
         static double? FloorTopBelow(List<AbFloor> floors, double x, double y, double z)

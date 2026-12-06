@@ -5,6 +5,7 @@ on:
     branches: ['dev/update-2.1']
 permissions:
   contents: read
+  actions: read
 jobs:
   build:
     name: Update2 candidate / Revit ${{ matrix.revit }}
@@ -31,4 +32,14 @@ jobs:
         with:
           name: PBCord-Update2-Revit${{ matrix.revit }}
           path: update2-output/Revit${{ matrix.revit }}/
+          if-no-files-found: error
+      - name: Produce exact Update 2.1 Alpha folder-source update
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./tools/update2/ceiling-folder/build.ps1 -Year '${{ matrix.revit }}'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: PBCord-0.7.6-Update21-Folder-Revit${{ matrix.revit }}
+          path: ceiling-folder-kit/
           if-no-files-found: error

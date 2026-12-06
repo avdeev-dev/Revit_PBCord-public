@@ -9,7 +9,7 @@ namespace PBCord
     {
         const string VersionKey="WFASFormat";
         static string[] Lines(string text)=>text.Split(new[]{"\r\n","\n","\r"},StringSplitOptions.RemoveEmptyEntries);
-        static readonly HashSet<string> Flags=new HashSet<string>("Prism Paint Delete UseTarget2 SkipVert VisibleOnly Light HatchElements ZoneColors LightDepth LightSet Spread Combine DriveDepth AreaMode PaintZone Below Above PaintCeil SetByHost".Split(' '));
+        static readonly HashSet<string> Flags=new HashSet<string>("Prism Paint Delete UseTarget2 SkipVert VisibleOnly Light HatchElements ZoneColors LightDepth LightSet Spread Combine DriveDepth AreaMode PaintZone Below Above PaintCeil SetByHost ExcludeFloor UseRooms".Split(' '));
         static readonly HashSet<string> Numbers=new HashSet<string>("PrismH Cluster Dedupe VertDeg Gap".Split(' '));
         static bool InRange(string key,decimal n)
         {
