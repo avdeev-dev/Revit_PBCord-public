@@ -105,6 +105,15 @@ namespace PBCord
                         diagnostics.Metric("analysis_ms", timer.ElapsedMilliseconds);
                         timer.Restart();
                         operation.Token.ThrowIfCancellationRequested();
+                        if (!CeilingFootprintRules.ShouldReplaceResults(current.Count))
+                        {
+                            diagnostics.Metric("view_targets", 0);
+                            diagnostics.Metric("view_hits", 0);
+                            diagnostics.Metric("view_results_preserved_no_targets", 1);
+                            diagnostics.Metric("results_ms", timer.ElapsedMilliseconds);
+                            log.Add("Потолки не найдены — существующие результаты на этом виде сохранены.");
+                            continue;
+                        }
                         var labels = AbCeilingService.MakeLabels(doc, current, f.Options, log, f.Sources, progress);
                         if (avf) log.Add(AvfPreview.Draw(doc, selected, current.SelectMany(z => z.Parts).Select(p => p.Point)));
                         else if (labels.Count > 0 || (f.Options.DeleteOld && !f.Options.UseRoomFilter))
@@ -121,13 +130,15 @@ namespace PBCord
                 diagnostics.Memory();
                 diagnostics.Metric("targets", ceils.Count);
                 diagnostics.Metric("hits", ceils.Count(z => z.Hit));
-                diagnostics.Finish("committed");
-                if (avf) uidoc.RefreshActiveView();
+                diagnostics.Finish(ceils.Count == 0 ? "no_ceiling_targets" : "committed");
+                if (avf && ceils.Count > 0) uidoc.RefreshActiveView();
                 var byModel = ceils.SelectMany(z => z.Models).GroupBy(m => m).OrderBy(g => g.Key, NaturalComparer.Instance)
                     .Select(g => $"{g.Key}: участков {g.Count()}");
                 var td = new TaskDialog(Title)
                 {
-                    MainInstruction = $"Потолков с элементами: {ceils.Count(c => c.Hit)} из {ceils.Count}",
+                    MainInstruction = ceils.Count == 0
+                        ? "Потолки не найдены — существующие результаты сохранены"
+                        : $"Потолков с элементами: {ceils.Count(c => c.Hit)} из {ceils.Count}",
                     MainContent = string.Join("\n", log) + (byModel.Any() ? "\n\n" + string.Join("\n", byModel) : ""),
                     CommonButtons = TaskDialogCommonButtons.Close
                 };
