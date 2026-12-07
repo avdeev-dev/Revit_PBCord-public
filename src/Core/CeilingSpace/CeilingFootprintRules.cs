@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace PBCord
 {
@@ -16,6 +17,10 @@ namespace PBCord
 
         internal static bool ShouldReplaceResults(int ceilingTargetCount) =>
             ceilingTargetCount > 0;
+
+        internal static bool MatchesCategory(long? actualCategoryId, ICollection<long> expectedCategoryIds) =>
+            actualCategoryId.HasValue && expectedCategoryIds != null &&
+            expectedCategoryIds.Contains(actualCategoryId.Value);
 
         internal static double CoverageMinZ(double viewMinZ,double ceilingMinZ) =>
             Math.Min(viewMinZ,ceilingMinZ);

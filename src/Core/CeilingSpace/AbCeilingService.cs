@@ -253,6 +253,7 @@ namespace PBCord
             !src.IsHost && k < src.InstanceIds.Count ? doc.GetElement(src.InstanceIds[k]) as RevitLinkInstance : null;
 
         static ICollection<Element> Collect(Document doc, View view, AbSource src, int k, ElementFilter filter,
+                                           Func<Element, bool> matchesCategory,
                                            bool visibleOnly, AbViewVisibility vis, out int visibleLinkIds)
         {
             visibleLinkIds = -1;
@@ -278,32 +279,19 @@ namespace PBCord
 
             try
             {
-                // The three-argument collector returns ids belonging to this link instance.
-                // Resolve them through the linked document so category/workset/geometry reads
-                // always use the owning document, not a host-view proxy.
-                ICollection<ElementId> ids;
+                // Keep the actual linked-document Element handles returned by Revit.
+                // Do not convert them to IDs and resolve them again through src.Doc:
+                // that second lookup can lose the link-document identity on real projects.
+                ICollection<Element> visibleElements;
                 using (var visibleCollector = new FilteredElementCollector(doc, view.Id, inst.Id))
-                    ids = visibleCollector.WhereElementIsNotElementType().ToElementIds();
+                    visibleElements = visibleCollector.WhereElementIsNotElementType().ToElements();
 
-                visibleLinkIds = ids.Count;
-                if (ids.Count == 0) return new List<Element>();
+                visibleLinkIds = visibleElements.Count;
+                if (visibleElements.Count == 0) return new List<Element>();
 
-                using (var linkedCollector = new FilteredElementCollector(src.Doc, ids))
-                {
-                    var matched = linkedCollector.WherePasses(filter).WhereElementIsNotElementType().ToElements();
-                    if (matched.Count > 0) return matched;
-                }
-
-                // Defensive fallback for Revit builds where the category filter is not
-                // evaluated correctly against a link-view collector's returned id set.
-                var fallback = new List<Element>();
-                foreach (ElementId id in ids)
-                {
-                    Element element = src.Doc.GetElement(id);
-                    if (element == null || element is ElementType) continue;
-                    if (filter.PassesFilter(element)) fallback.Add(element);
-                }
-                return fallback;
+                // Match the owning Element.Category directly while retaining Revit's
+                // host-view/Plan Region visibility result.
+                return visibleElements.Where(matchesCategory).ToList();
             }
             catch (Exception ex)
             {
@@ -373,6 +361,10 @@ namespace PBCord
             pr.Phase("Чтение потолков…", 1);
             var catId = new ElementId(o.CeilingCategoryId);
             var catFilter = new ElementCategoryFilter(catId);
+            var ceilingCategoryIds = new HashSet<long> { catId.Value };
+            Func<Element, bool> matchesCeilingCategory = e =>
+                e != null && e.Category != null &&
+                CeilingFootprintRules.MatchesCategory(e.Category.Id.Value, ceilingCategoryIds);
             int noSolid = 0, noFootprint = 0;
             int visibleLinkIdsTotal = -1, ceilingCategoryElements = 0;
             int afterWorkset = 0, afterSpatialFilters = 0, withSolidGeometry = 0;
@@ -380,7 +372,7 @@ namespace PBCord
             {
                 var tr = ceilSrc.Transforms[k];
                 var inst = Inst(doc, ceilSrc, k);
-                var collected = Collect(doc, view, ceilSrc, k, catFilter, o.VisibleOnly, vis, out int visibleLinkIds);
+                var collected = Collect(doc, view, ceilSrc, k, catFilter, matchesCeilingCategory, o.VisibleOnly, vis, out int visibleLinkIds);
                 if (visibleLinkIds >= 0)
                 {
                     if (visibleLinkIdsTotal < 0) visibleLinkIdsTotal = 0;
@@ -482,6 +474,10 @@ namespace PBCord
             // 3. элементы-источники рядом (индекс по сетке)
             double sinMax = Math.Sin(o.VerticalDeg * Math.PI / 180);
             var filter = new ElementMulticategoryFilter(o.Categories);
+            var sourceCategoryIds = new HashSet<long>(o.Categories.Select(category => (long)category));
+            Func<Element, bool> matchesSourceCategory = e =>
+                e != null && e.Category != null &&
+                CeilingFootprintRules.MatchesCategory(e.Category.Id.Value, sourceCategoryIds);
             int candidateCount=0;
             var grid = new WFAS.Geometry.SpatialGrid2D<(Element e, AbSource src, Transform tr, Box hb, XYZ axis, string kind, (int source, int instance) slot)>(cell);
             int hiddenCnt = 0, vertical = 0;
@@ -490,7 +486,7 @@ namespace PBCord
                 {
                     var tr = src.Transforms[k];
                     var sInst = Inst(doc, src, k);
-                    foreach (Element e in Collect(doc, view, src, k, filter, o.VisibleOnly, vis, out _))
+                    foreach (Element e in Collect(doc, view, src, k, filter, matchesSourceCategory, o.VisibleOnly, vis, out _))
                     {
                     pr.Report(0);
                         if (Excluded(e)) continue;

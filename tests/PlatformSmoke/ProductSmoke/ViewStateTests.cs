@@ -59,6 +59,14 @@ static class ViewStateTests {
         CeilingFootprintRules.ShouldAnalyze(true,1),"ceiling bounding box alone is not valid coverage");
   Check(!CeilingFootprintRules.ShouldReplaceResults(0)&&!CeilingFootprintRules.ShouldReplaceResults(-1)&&
         CeilingFootprintRules.ShouldReplaceResults(1),"zero ceiling targets preserve previous results");
+  var linkedCategoryIds=new HashSet<long>{-2001001L,12345L};
+  Check(CeilingFootprintRules.MatchesCategory(-2001001L,linkedCategoryIds)&&
+        CeilingFootprintRules.MatchesCategory(12345L,linkedCategoryIds)&&
+        !CeilingFootprintRules.MatchesCategory(67890L,linkedCategoryIds),
+        "linked category matching preserves signed and custom category ids");
+  Check(!CeilingFootprintRules.MatchesCategory(null,linkedCategoryIds)&&
+        !CeilingFootprintRules.MatchesCategory(-2001001L,null),
+        "linked category matching rejects null category or filter");
   Check(CeilingFootprintRules.CoverageMinZ(0,4)==0&&CeilingFootprintRules.CoverageMinZ(2,-1)==-1,
         "ceiling footprint extends to real ceiling elevation below parent range");
   Check(Math.Abs(CeilingFootprintRules.CoverageMaxZ(3,4,0.05)-4.05)<1e-9&&
