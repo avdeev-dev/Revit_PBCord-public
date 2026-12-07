@@ -350,15 +350,9 @@ namespace PBCord
                     .Take(8)
                     .Select(x => $"{x.Value.name} [ID {x.Key}]: {x.Value.count}"));
 
-                if (stats.VisibleElements > 0 &&
-                    stats.SourceDocumentElements + stats.MappedElements == 0)
-                {
-                    throw new InvalidOperationException(
-                        $"Revit вернул {stats.VisibleElements} видимых элементов связи «{src.Name}», " +
-                        $"но ни один не удалось разрешить в документе связи «{src.Doc.Title}». " +
-                        "Проверка отменена, прежние результаты сохранены.");
-                }
-
+                // Do not turn a failed cross-document resolution into a silent "no ceilings".
+                // Return the counts to Analyze so they are written to the run diagnostics;
+                // the existing zero-target guard will preserve prior fills and labels.
                 return matched;
             }
             catch (Exception ex)
@@ -514,10 +508,15 @@ namespace PBCord
                 diagnostics?.Metric("ceiling_link_elements_unresolved", linkedUnresolvedElements);
                 diagnostics?.Metric("ceiling_link_category_matches", linkedCategoryMatches);
                 diagnostics?.Metric("ceiling_selected_category_id", o.CeilingCategoryId);
+                diagnostics?.Metric("ceiling_link_resolution_failed",
+                    visibleLinkElementsTotal > 0 && linkedSourceDocumentElements + linkedMappedElements == 0 ? 1 : 0);
                 log.Add($"Видимость связи: Revit вернул {visibleLinkElementsTotal} элементов; " +
                         $"принадлежат документу связи — {linkedSourceDocumentElements}; " +
                         $"сопоставлены по ID — {linkedMappedElements}; не разрешены — {linkedUnresolvedElements}; " +
                         $"совпадений категории — {linkedCategoryMatches}.");
+                if (visibleLinkElementsTotal > 0 && linkedSourceDocumentElements + linkedMappedElements == 0)
+                    log.Add($"Не удалось сопоставить элементы с документом связи «{ceilSrc.Doc.Title}». " +
+                            "Проверка не заменяет и не удаляет прежние результаты.");
                 if (ceilingCategoryElements == 0 && !string.IsNullOrEmpty(linkedCategorySummary))
                     log.Add("Категории среди видимых элементов связи: " + linkedCategorySummary + ".");
             }
