@@ -1,0 +1,45 @@
+name: PBCord unified candidate
+on:
+  push:
+    branches: ['dev/unified-development-2.0']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    name: Update2 candidate / Revit ${{ matrix.revit }}
+    runs-on: windows-2022
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        revit: ['2024', '2025', '2026', '2027']
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+      - name: Build and verify DLL-only candidate packages
+        shell: pwsh
+        run: ./tools/update2/build.ps1 -RevitVersion '${{ matrix.revit }}'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: PBCord-Update2-Revit${{ matrix.revit }}
+          path: update2-output/Revit${{ matrix.revit }}/
+          if-no-files-found: error
+      - name: Produce exact Update 2.1 Alpha folder-source update
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./tools/update2/ceiling-folder/build.ps1 -Year '${{ matrix.revit }}'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: PBCord-Update21-Folder-Revit${{ matrix.revit }}
+          path: ceiling-folder-kit/
+          if-no-files-found: error
