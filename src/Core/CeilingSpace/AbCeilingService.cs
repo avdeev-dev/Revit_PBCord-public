@@ -252,7 +252,7 @@ namespace PBCord
         static RevitLinkInstance Inst(Document doc, AbSource src, int k) =>
             !src.IsHost && k < src.InstanceIds.Count ? doc.GetElement(src.InstanceIds[k]) as RevitLinkInstance : null;
 
-        static List<Element> Collect(Document doc, View view, AbSource src, int k, ElementFilter filter,
+        static ICollection<Element> Collect(Document doc, View view, AbSource src, int k, ElementFilter filter,
                                            bool visibleOnly, AbViewVisibility vis, out int visibleLinkIds)
         {
             visibleLinkIds = -1;
