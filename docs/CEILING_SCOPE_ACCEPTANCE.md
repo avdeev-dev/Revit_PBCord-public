@@ -15,3 +15,6 @@ Safety follow-up: reject floor and ceiling selectors that may include the same c
 
 ## Update 2.1 integration, 2026-12-06
 Transfer of the twelve reviewed feature files into dev/update-2.1 at a738fea155a06f89abf40385f898e814f547f595. All nine previously existing files matched by blob SHA. VERSION 0.7.6 avoids reuse of the 0.7.5 seed identity. Bootstrap 2.1.0, Loader 0.7.5 and Core pin unchanged. Candidate only; Revit acceptance pending.
+
+## 0.7.7 room-boundary continuity fix
+The 0.7.6 field report identified independent per-segment Z translations in CollectRoomMasks. Every boundary curve now receives one shared vertical translation per loop; endpoint continuity is checked before append, reversed endpoint orientation is normalized only when the previous endpoint matches the current curve end, and failures include room ID/name, boundary and segment. Extrusion failures are contextualized. Regression tests reproduce the independent-offset discontinuity and verify the shared-offset invariant. Bootstrap and Loader remain unchanged; 0.7.7 is built against the exact 0.7.6 Update 2.1 Alpha folder artifact for each Revit year. No Stable publication.

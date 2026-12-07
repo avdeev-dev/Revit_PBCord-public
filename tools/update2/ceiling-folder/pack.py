@@ -1,4 +1,4 @@
-"""CI only. Produce a folder-source Alpha update from the exact Update 2.1 seed."""
+"""CI only. Produce a folder-source Alpha update from the exact published 0.7.6 Update 2.1 artifact."""
 import argparse, io, json, os, sys, zipfile
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"release"))
@@ -15,14 +15,15 @@ def main():
     require(os.environ["GITHUB_REPOSITORY"]==cfg["repository"],"Wrong repository")
     require(Path("VERSION.txt").read_text().strip()==cfg["next"],"Wrong version")
     require(Path("src/Loader/VERSION.txt").read_text().strip()==cfg["loaderVersion"],"Loader version changed")
-    old=Path("ceiling-folder-input")/"MIGRATION_ALPHA_OPT_IN"/"PBCord"
-    archive=read(old/"seed.zip")
-    desc=read(old/"seed-release.txt",4096)
-    require(read(old/"seed-alpha.opt-in",32).strip()==b"Alpha","Alpha seed required")
+    root=Path("ceiling-folder-input")/"PBCord"/"Alpha"/("Revit"+str(args.year))
+    stem=f"PBCord-v{cfg['version']}-Revit{args.year}"
+    archive=read(root/cfg["version"]/(stem+".zip"))
+    desc=read(root/cfg["version"]/(stem+"-release.txt"),4096)
+    require(read(root/"latest.txt",4096)==desc,"Baseline latest pointer mismatch")
     lines=desc.decode("ascii").splitlines()
     require(len(lines)==4 and lines[:3]==["WFAS-UPDATE-2-RELEASE-1","v"+cfg["version"]+"-alpha",cfg["commit"]],"Baseline descriptor provenance")
     identity=lines[3].split("|")
-    require(len(identity)==10 and identity[:5]==["PBCord",str(args.year),cfg["version"],"Alpha",sha(archive)] and identity[-1]=="2","Baseline identity")
+    require(len(identity)==10 and identity[:4]==["PBCord",str(args.year),cfg["version"],"Alpha"] and identity[4]==sha(archive) and identity[-1]=="2","Baseline identity")
     bp,lp,cp,addin="bootstrap/PBCord.Bootstrap.dll","version/PBCord.Loader.dll","version/PBCord.dll","PBCord.addin"
     paths={bp,lp,cp,addin}
     with zipfile.ZipFile(io.BytesIO(archive)) as z:
@@ -31,21 +32,22 @@ def main():
         data={name:z.read(name) for name in paths}
         manifest="".join(sha(data[k])+"|"+k+"\n" for k in sorted(paths)).encode("ascii")
         require(z.read("SHA256SUMS.txt")==manifest,"Baseline manifest")
-    require([sha(data[lp]),sha(data[cp]),sha((sha(data[addin])+"|"+addin+"\n").encode("ascii")),sha(data[bp])]==identity[5:9],"Baseline DLL identity")
-    require(read(old/"PBCord.Bootstrap.dll")==data[bp] and read(old.parent/addin)==data[addin],"Baseline migration binding")
+    dependency=sha((sha(data[addin])+"|"+addin+"\n").encode("ascii"))
+    require([sha(data[lp]),sha(data[cp]),dependency,sha(data[bp])]==identity[5:9],"Baseline DLL identity")
     new_core=read(args.core)
     require(sha(new_core)!=sha(data[cp]),"Core unchanged")
     data[cp]=new_core
-    baseline=Path("ceiling-folder-baseline")
+    baseline_dir=Path("ceiling-folder-baseline")
     stage=Path("ceiling-folder-stage")
-    baseline.mkdir();stage.mkdir()
-    (baseline/"seed.zip").write_bytes(archive)
-    (baseline/"seed-release.txt").write_bytes(desc)
+    baseline_dir.mkdir();stage.mkdir()
+    (baseline_dir/"seed.zip").write_bytes(archive)
+    (baseline_dir/"seed-release.txt").write_bytes(desc)
     for name,payload in data.items():
         dest=stage/name
         dest.parent.mkdir(parents=True,exist_ok=True)
         dest.write_bytes(payload)
-    produce(stage,Path("ceiling-folder-output"),"PBCord",args.year,cfg["next"],"Alpha",os.environ["GITHUB_SHA"],2,bp,lp,cp,addin)
-    print("PASS exact Alpha seed; original Bootstrap, Loader and addin copied byte-for-byte")
+    output=Path("ceiling-folder-output")
+    produce(stage,output,"PBCord",args.year,cfg["next"],"Alpha",os.environ["GITHUB_SHA"],2,bp,lp,cp,addin)
+    print("PASS exact 0.7.6 Update 2.1 seed; Bootstrap, Loader and addin copied byte-for-byte")
 if __name__=="__main__":
     main()

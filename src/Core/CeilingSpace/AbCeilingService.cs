@@ -1053,19 +1053,58 @@ namespace PBCord
                     if(segments==null||segments.Count==0)throw new InvalidOperationException("Не удалось получить контур выбранного помещения.");
                     var loops=new List<CurveLoop>();
                     double bottom=box.MinZ;
+                    int boundaryIndex=0;
                     foreach(var boundary in segments)
                     {
+                        boundaryIndex++;
+                        if(boundary==null||boundary.Count==0)
+                            throw new InvalidOperationException($"Контур помещения «{RoomName(room)}» (ID {room.Id.Value}), граница {boundaryIndex}: нет сегментов.");
+                        // One common projection is essential: moving every curve independently changes
+                        // the Z of shared endpoints and makes CurveLoop.Append see a discontinuity.
+                        var firstSourceCurve=boundary[0].GetCurve().CreateTransformed(tr);
+                        double offset=RoomBoundaryProjection.CommonVerticalOffset(firstSourceCurve.GetEndPoint(0).Z,bottom);
+                        var move=Transform.CreateTranslation(new XYZ(0,0,offset));
                         var loop=new CurveLoop();
-                        foreach(var segment in boundary)
+                        XYZ firstStart=null,previousEnd=null;
+                        for(int segmentIndex=0;segmentIndex<boundary.Count;segmentIndex++)
                         {
                             pr.Report(0);
-                            var curve=segment.GetCurve().CreateTransformed(tr);
-                            var move=Transform.CreateTranslation(new XYZ(0,0,bottom-curve.GetEndPoint(0).Z));
-                            loop.Append(curve.CreateTransformed(move));
+                            var sourceCurve=boundary[segmentIndex].GetCurve().CreateTransformed(tr);
+                            var start=sourceCurve.GetEndPoint(0);
+                            var end=sourceCurve.GetEndPoint(1);
+                            if(previousEnd!=null)
+                            {
+                                if(!RoomBoundaryProjection.AreConnected(previousEnd.X,previousEnd.Y,previousEnd.Z,
+                                    start.X,start.Y,start.Z,offset,offset))
+                                {
+                                    if(RoomBoundaryProjection.AreConnected(previousEnd.X,previousEnd.Y,previousEnd.Z,
+                                        end.X,end.Y,end.Z,offset,offset))
+                                        sourceCurve=sourceCurve.CreateReversed();
+                                    else
+                                    {
+                                        double gap=previousEnd.DistanceTo(start);
+                                        throw new InvalidOperationException($"Контур помещения «{RoomName(room)}» (ID {room.Id.Value}), граница {boundaryIndex}, сегмент {segmentIndex+1}: разрыв {U.ToMm(gap):0.###} мм.");
+                                    }
+                                }
+                            }
+                            if(firstStart==null)firstStart=sourceCurve.GetEndPoint(0);
+                            var curve=sourceCurve.CreateTransformed(move);
+                            try{loop.Append(curve);}
+                            catch(Exception ex)
+                            {
+                                throw new InvalidOperationException($"Не удалось добавить сегмент {segmentIndex+1} в контур помещения «{RoomName(room)}» (ID {room.Id.Value}), граница {boundaryIndex}. Проверена общая вертикальная проекция контура.",ex);
+                            }
+                            previousEnd=sourceCurve.GetEndPoint(1);
                         }
+                        if(previousEnd==null||firstStart==null||!RoomBoundaryProjection.AreConnected(
+                            previousEnd.X,previousEnd.Y,previousEnd.Z,firstStart.X,firstStart.Y,firstStart.Z,offset,offset))
+                            throw new InvalidOperationException($"Контур помещения «{RoomName(room)}» (ID {room.Id.Value}), граница {boundaryIndex}: контур не замкнут после общей вертикальной проекции.");
                         loops.Add(loop);
                     }
-                    var solid=GeometryCreationUtilities.CreateExtrusionGeometry(loops,XYZ.BasisZ,maxTop-bottom);
+                    if(maxTop<=bottom)throw new InvalidOperationException($"Для помещения «{RoomName(room)}» (ID {room.Id.Value}) высота маски помещений не положительна.");
+                    Solid solid;
+                    try{solid=GeometryCreationUtilities.CreateExtrusionGeometry(loops,XYZ.BasisZ,maxTop-bottom);}
+                    catch(Exception ex){throw new InvalidOperationException($"Не удалось построить объём маски помещения «{RoomName(room)}» (ID {room.Id.Value}). Проверьте плоские замкнутые границы помещения в модели АР.",ex);}
                     result.Add(new AbRoomMask{Solid=solid,B=box});
                 }
             }

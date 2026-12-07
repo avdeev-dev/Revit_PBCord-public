@@ -52,6 +52,10 @@ static class ViewStateTests {
   Check(RoomNameGroups.Decode(RoomNameGroups.Encode(roomNames)).SetEquals(roomNames),"room group profile roundtrip");
   Check(RoomNameGroups.ContainsAll(new[]{"АР","ВК"},new[]{"ар"})&&!RoomNameGroups.ContainsAll(new[]{"АР"},new[]{"ВК"}),"stale room group rejected");
   Check(RoomNameGroups.Decode("").Count==0,"empty group selection remains empty");
+  double sharedOffset=RoomBoundaryProjection.CommonVerticalOffset(10,2);
+  Check(RoomBoundaryProjection.AreConnected(1,2,10.25,1,2,10.25,sharedOffset,sharedOffset),"shared room boundary offset preserves adjacent endpoints");
+  double nextSegmentOffset=RoomBoundaryProjection.CommonVerticalOffset(10.25,2);
+  Check(!RoomBoundaryProjection.AreConnected(1,2,10.25,1,2,10.25,sharedOffset,nextSegmentOffset),"independent segment offsets reproduce the discontinuity");
   Check(RoomNameGroups.FloorMayIncludeCeiling("AR",-2000032,"","AR",-2000032,"ceiling"),"same category and all worksets rejected");
   Check(!RoomNameGroups.FloorMayIncludeCeiling("AR",-2000032,"floor","AR",-2000032,"ceiling")&&
         !RoomNameGroups.FloorMayIncludeCeiling("AR",-2000032,"","AR2",-2000032,""),"distinct floor scopes allowed");

@@ -13,12 +13,12 @@ $pin=$config.artifacts.PSObject.Properties[$Year].Value
 $artifact=gh api "repos/$($config.repository)/actions/artifacts/$($pin.id)"
 if($LASTEXITCODE -ne 0){throw 'Baseline artifact unavailable'}
 $a=$artifact | ConvertFrom-Json
-if($a.expired -or $a.digest -cne $pin.digest -or $a.workflow_run.id -ne $config.run -or $a.name -cne "PBCord-Update2-Revit$Year"){throw 'Baseline artifact mismatch'}
+if($a.expired -or $a.digest -cne $pin.digest -or $a.workflow_run.id -ne $config.run -or $a.name -cne "PBCord-0.7.6-Update21-Folder-Revit$Year"){throw 'Baseline artifact mismatch'}
 $endpoint="repos/$($config.repository)/actions/artifacts/$($pin.id)/zip"
-cmd.exe /d /c "gh api $endpoint > ceiling-baseline.zip"
+cmd.exe /d /c "gh api $endpoint > ceiling-baseline-artifact.zip"
 if($LASTEXITCODE -ne 0){throw 'Baseline download failed'}
-if(("sha256:"+((Get-FileHash ceiling-baseline.zip -Algorithm SHA256).Hash.ToLowerInvariant())) -cne $pin.digest){throw 'Baseline archive SHA256 mismatch'}
-Expand-Archive -LiteralPath ceiling-baseline.zip -DestinationPath ceiling-folder-input
+if(("sha256:"+((Get-FileHash ceiling-baseline-artifact.zip -Algorithm SHA256).Hash.ToLowerInvariant())) -cne $pin.digest){throw 'Baseline artifact SHA256 mismatch'}
+Expand-Archive -LiteralPath ceiling-baseline-artifact.zip -DestinationPath ceiling-folder-input
 $core="update2-output/initial-$Year/version/PBCord.dll"
 python tools/update2/ceiling-folder/pack.py --year $Year --core $core
 if($LASTEXITCODE -ne 0){throw 'Baseline or package verification failed'}
@@ -31,4 +31,4 @@ $stem="PBCord-v$v-Revit$Year"
 Copy-Item "ceiling-folder-output/$stem.zip" $versionDir
 Copy-Item "ceiling-folder-output/$stem-release.txt" $versionDir
 Copy-Item "ceiling-folder-output/$stem-release.txt" "$root/latest.txt"
-@("Alpha acceptance only; not Stable.","Source=$env:GITHUB_SHA; Baseline=$($config.commit); Revit=$Year; Version=$v","Use Folder source and select the extracted kit root. Requires exact Update 2.1 0.7.5 Alpha seed. No live Revit execution.") | Set-Content ceiling-folder-kit/REPORT.txt -Encoding ascii
+@("Alpha acceptance only; not Stable.","Source=$env:GITHUB_SHA; Baseline=$($config.commit); Revit=$Year; Version=$v","Use Folder source and select the extracted kit root. Requires exact Update 2.1 0.7.6 Alpha seed. No live Revit execution.") | Set-Content ceiling-folder-kit/REPORT.txt -Encoding ascii
