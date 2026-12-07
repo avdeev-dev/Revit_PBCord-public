@@ -25,9 +25,11 @@ def tag_commit(repo, tag):
     raise ValueError("Tag depth")
 def check_head(p, branch):
     require(api(p["repository"],"git/ref/heads/"+branch)["object"]["sha"]==p["commit"],"Channel branch moved")
-def check_run(p):
+def check_run(p, allow_current_in_progress=False):
     run=api(p["repository"],f"actions/runs/{p['run']}")
-    require(run["conclusion"]=="success" and run["status"]=="completed" and run["head_sha"]==p["commit"] and run["workflow_id"]==p["workflowId"],"CI run identity")
+    completed=run.get("status")=="completed" and run.get("conclusion")=="success"
+    publishing=allow_current_in_progress and run.get("status")=="in_progress" and run.get("conclusion") is None
+    require((completed or publishing) and run["head_sha"]==p["commit"] and run["workflow_id"]==p["workflowId"],"CI run identity")
     require(run["head_branch"].lower() in {"dev/update-2.0","dev/update-2.1","alpha","stable"},"Unexpected build branch")
     jobs=api(p["repository"],f"actions/runs/{p['run']}/jobs?per_page=100")["jobs"]
     for y in YEARS:

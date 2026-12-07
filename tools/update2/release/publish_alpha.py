@@ -9,7 +9,7 @@ LIMIT=64*1024*1024
 TOTAL=128*1024*1024
 
 def collect_folder_alpha(p,output):
-    check_run(p)
+    check_run(p,allow_current_in_progress=True)
     require(not output.exists(),"Fresh output required")
     output.mkdir(parents=True)
     assets=output/"assets"/"Alpha"
