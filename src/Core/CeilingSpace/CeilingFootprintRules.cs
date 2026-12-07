@@ -14,6 +14,9 @@ namespace PBCord
         internal static bool ShouldAnalyze(bool hasSolidGeometry,int footprintCount) =>
             hasSolidGeometry && footprintCount > 0;
 
+        internal static bool ShouldReplaceResults(int ceilingTargetCount) =>
+            ceilingTargetCount > 0;
+
         internal static double CoverageMinZ(double viewMinZ,double ceilingMinZ) =>
             Math.Min(viewMinZ,ceilingMinZ);
 

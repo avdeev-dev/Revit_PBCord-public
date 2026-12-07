@@ -252,26 +252,58 @@ namespace PBCord
         static RevitLinkInstance Inst(Document doc, AbSource src, int k) =>
             !src.IsHost && k < src.InstanceIds.Count ? doc.GetElement(src.InstanceIds[k]) as RevitLinkInstance : null;
 
-        static IEnumerable<Element> Collect(Document doc, View view, AbSource src, int k, ElementFilter filter,
-                                           bool visibleOnly, AbViewVisibility vis)
+        static List<Element> Collect(Document doc, View view, AbSource src, int k, ElementFilter filter,
+                                           bool visibleOnly, AbViewVisibility vis, out int visibleLinkIds)
         {
+            visibleLinkIds = -1;
             if (!visibleOnly)
-                return new FilteredElementCollector(src.Doc).WherePasses(filter).WhereElementIsNotElementType().ToElements();
+            {
+                using (var collector = new FilteredElementCollector(src.Doc))
+                    return collector.WherePasses(filter).WhereElementIsNotElementType().ToElements();
+            }
 
             if (src.IsHost)
-                return new FilteredElementCollector(doc, view.Id).WherePasses(filter).WhereElementIsNotElementType().ToElements();
+            {
+                using (var collector = new FilteredElementCollector(doc, view.Id))
+                    return collector.WherePasses(filter).WhereElementIsNotElementType().ToElements();
+            }
 
             if (k >= src.InstanceIds.Count ||
                 !(doc.GetElement(src.InstanceIds[k]) is RevitLinkInstance inst) ||
                 !vis.InstanceVisible(inst))
-                return Enumerable.Empty<Element>();
+            {
+                visibleLinkIds = 0;
+                return new List<Element>();
+            }
 
-            // Revit evaluates the actual host-view visibility for this link instance,
-            // including local Plan Region view ranges, link display mode, categories and filters.
             try
             {
-                return new FilteredElementCollector(doc, view.Id, inst.Id)
-                    .WherePasses(filter).WhereElementIsNotElementType().ToElements();
+                // The three-argument collector returns ids belonging to this link instance.
+                // Resolve them through the linked document so category/workset/geometry reads
+                // always use the owning document, not a host-view proxy.
+                ICollection<ElementId> ids;
+                using (var visibleCollector = new FilteredElementCollector(doc, view.Id, inst.Id))
+                    ids = visibleCollector.WhereElementIsNotElementType().ToElementIds();
+
+                visibleLinkIds = ids.Count;
+                if (ids.Count == 0) return new List<Element>();
+
+                using (var linkedCollector = new FilteredElementCollector(src.Doc, ids))
+                {
+                    var matched = linkedCollector.WherePasses(filter).WhereElementIsNotElementType().ToElements();
+                    if (matched.Count > 0) return matched;
+                }
+
+                // Defensive fallback for Revit builds where the category filter is not
+                // evaluated correctly against a link-view collector's returned id set.
+                var fallback = new List<Element>();
+                foreach (ElementId id in ids)
+                {
+                    Element element = src.Doc.GetElement(id);
+                    if (element == null || element is ElementType) continue;
+                    if (filter.PassesFilter(element)) fallback.Add(element);
+                }
+                return fallback;
             }
             catch (Exception ex)
             {
@@ -293,6 +325,14 @@ namespace PBCord
             {
                 _view = view;
                 _hiddenByPlugin = new HashSet<string>(LinkHiddenStore.Load(view).Select(r => r.Key));
+            }
+
+            public long PrimeViewCollector()
+            {
+                var timer = System.Diagnostics.Stopwatch.StartNew();
+                using (var collector = new FilteredElementCollector(_view.Document, _view.Id))
+                    collector.WhereElementIsNotElementType().GetElementCount();
+                return timer.ElapsedMilliseconds;
             }
 
             public bool InstanceVisible(RevitLinkInstance inst)
@@ -322,22 +362,39 @@ namespace PBCord
             }
             var region = Region.FromView(doc, view);
             var vis = new AbViewVisibility(view);
+            if (o.VisibleOnly && !ceilSrc.IsHost)
+            {
+                long primeMs = vis.PrimeViewCollector();
+                diagnostics?.Metric("view_visibility_prime_ms", primeMs);
+            }
             string cws = (o.CeilingWorkset ?? "").Trim();
 
             // 1. потолки
             pr.Phase("Чтение потолков…", 1);
             var catId = new ElementId(o.CeilingCategoryId);
             var catFilter = new ElementCategoryFilter(catId);
-            int noCoverage = 0;
+            int noSolid = 0, noFootprint = 0;
+            int visibleLinkIdsTotal = -1, ceilingCategoryElements = 0;
+            int afterWorkset = 0, afterSpatialFilters = 0, withSolidGeometry = 0;
             for (int k = 0; k < ceilSrc.Transforms.Count; k++)
             {
                 var tr = ceilSrc.Transforms[k];
                 var inst = Inst(doc, ceilSrc, k);
-                foreach (Element e in Collect(doc, view, ceilSrc, k, catFilter, o.VisibleOnly, vis))
+                var collected = Collect(doc, view, ceilSrc, k, catFilter, o.VisibleOnly, vis, out int visibleLinkIds);
+                if (visibleLinkIds >= 0)
+                {
+                    if (visibleLinkIdsTotal < 0) visibleLinkIdsTotal = 0;
+                    visibleLinkIdsTotal += visibleLinkIds;
+                }
+                ceilingCategoryElements += collected.Count;
+
+                foreach (Element e in collected)
                 {
                     pr.Report(0);
                     if (Excluded(e)) continue;
                     if (cws.Length > 0 && !string.Equals((WorksetName(e) ?? "").Trim(), cws, StringComparison.CurrentCultureIgnoreCase)) continue;
+                    afterWorkset++;
+
                     var bb = e.get_BoundingBox(null);
                     if (bb == null) continue;
                     var hb = Box.FromBoundingBox(bb, tr);
@@ -349,36 +406,59 @@ namespace PBCord
                         var lv = e.LevelId != ElementId.InvalidElementId ? ceilSrc.Doc.GetElement(e.LevelId) as Level : null;
                         if (lv == null || !o.CeilingLevels.Contains(lv.Name)) continue;
                     }
+                    afterSpatialFilters++;
+
                     var sol = Solids(e, tr, () => pr.Report(0));
-                    if(sol.Count==0){noCoverage++;continue;}
-                    double lo=double.MaxValue,hi=double.MinValue;
-                    foreach(var solid in sol)
+                    if (sol.Count == 0) { noSolid++; continue; }
+                    withSolidGeometry++;
+
+                    double lo = double.MaxValue, hi = double.MinValue;
+                    foreach (var solid in sol)
                     {
                         pr.Report(0);
-                        var b=SolidBox(solid);
-                        lo=Math.Min(lo,b.MinZ);
-                        hi=Math.Max(hi,b.MaxZ);
+                        var b = SolidBox(solid);
+                        lo = Math.Min(lo, b.MinZ);
+                        hi = Math.Max(hi, b.MaxZ);
                     }
+
                     // A ceiling visible through a Plan Region may sit outside the parent view's Z range.
                     // Extend the clipping prism to the real ceiling elevation and the configured over-ceiling gap.
                     double coverageMinZ = o.VisibleOnly
-                        ? CeilingFootprintRules.CoverageMinZ(region.MinZ,lo)
+                        ? CeilingFootprintRules.CoverageMinZ(region.MinZ, lo)
                         : region.MinZ;
                     double coverageMaxZ = o.VisibleOnly
-                        ? CeilingFootprintRules.CoverageMaxZ(region.MaxZ,hi,U.Mm(Math.Max(0,o.GapMm)+1))
+                        ? CeilingFootprintRules.CoverageMaxZ(region.MaxZ, hi, U.Mm(Math.Max(0, o.GapMm) + 1))
                         : region.MaxZ;
-                    var coverage=CeilingFootprints(sol,coverageMinZ,coverageMaxZ,()=>pr.Report(0));
-                    if(!CeilingFootprintRules.ShouldAnalyze(true,coverage.Count))
-                    {noCoverage++;continue;}
-                    Box coverageBox=SolidBox(coverage[0]);
-                    foreach(var mask in coverage.Skip(1))coverageBox=Union(coverageBox,SolidBox(mask));
-                    res.Add(new AbCeil { Target=e,Solids=sol,Coverage=coverage,B=coverageBox,LevelZ=hb.MaxZ,BottomZ=lo,TopZ=hi });
+                    var coverage = CeilingFootprints(sol, coverageMinZ, coverageMaxZ, () => pr.Report(0));
+                    if (!CeilingFootprintRules.ShouldAnalyze(true, coverage.Count))
+                    { noFootprint++; continue; }
+
+                    Box coverageBox = SolidBox(coverage[0]);
+                    foreach (var mask in coverage.Skip(1)) coverageBox = Union(coverageBox, SolidBox(mask));
+                    res.Add(new AbCeil { Target = e, Solids = sol, Coverage = coverage, B = coverageBox, LevelZ = hb.MaxZ, BottomZ = lo, TopZ = hi });
                 }
             }
+
+            int noCoverage = noSolid + noFootprint;
+            if (visibleLinkIdsTotal >= 0)
+            {
+                diagnostics?.Metric("ceiling_view_visible_ids", visibleLinkIdsTotal);
+                log.Add($"Видимость связи: элементов, возвращённых Revit для вида, — {visibleLinkIdsTotal}; совпадений выбранной категории — {ceilingCategoryElements}.");
+            }
+            diagnostics?.Metric("ceiling_category_elements", ceilingCategoryElements);
+            diagnostics?.Metric("ceiling_after_workset", afterWorkset);
+            diagnostics?.Metric("ceiling_after_spatial_filters", afterSpatialFilters);
+            diagnostics?.Metric("ceiling_solid_geometry", withSolidGeometry);
+            diagnostics?.Metric("ceiling_no_solid", noSolid);
+            diagnostics?.Metric("ceiling_no_footprint", noFootprint);
+            diagnostics?.Metric("ceiling_targets", res.Count);
+
             string catName = Category.GetCategory(doc, catId)?.Name ?? "потолки";
             log.Add($"Потолков «{catName}» ({ceilSrc.Name}" + (cws.Length > 0 ? $", «{cws}»" : "") +
                     $"{(o.Area.HasValue ? ", в выделенной области" : ", на виде")}: {res.Count}" +
                     (noCoverage > 0 ? $" (без проверяемой горизонтальной геометрии — пропущено: {noCoverage})." : "."));
+            if (o.VisibleOnly && visibleLinkIdsTotal == 0)
+                log.Add("Revit не вернул видимые элементы выбранной связи для этого вида. Проверьте настройки видимости связи; предыдущие результаты будут сохранены.");
             if (res.Count == 0) return res;
 
             // 2. габарит всех потолков в плане — грубый отсев элементов, до которых проверка не достанет
@@ -410,7 +490,7 @@ namespace PBCord
                 {
                     var tr = src.Transforms[k];
                     var sInst = Inst(doc, src, k);
-                    foreach (Element e in Collect(doc, view, src, k, filter, o.VisibleOnly, vis))
+                    foreach (Element e in Collect(doc, view, src, k, filter, o.VisibleOnly, vis, out _))
                     {
                     pr.Report(0);
                         if (Excluded(e)) continue;

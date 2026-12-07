@@ -57,6 +57,8 @@ static class ViewStateTests {
         "ceiling coverage accepts horizontal modeled faces only");
   Check(!CeilingFootprintRules.ShouldAnalyze(false,0)&&!CeilingFootprintRules.ShouldAnalyze(true,0)&&
         CeilingFootprintRules.ShouldAnalyze(true,1),"ceiling bounding box alone is not valid coverage");
+  Check(!CeilingFootprintRules.ShouldReplaceResults(0)&&!CeilingFootprintRules.ShouldReplaceResults(-1)&&
+        CeilingFootprintRules.ShouldReplaceResults(1),"zero ceiling targets preserve previous results");
   Check(CeilingFootprintRules.CoverageMinZ(0,4)==0&&CeilingFootprintRules.CoverageMinZ(2,-1)==-1,
         "ceiling footprint extends to real ceiling elevation below parent range");
   Check(Math.Abs(CeilingFootprintRules.CoverageMaxZ(3,4,0.05)-4.05)<1e-9&&
