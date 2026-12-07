@@ -362,7 +362,7 @@ namespace PBCord
             }
             var region = Region.FromView(doc, view);
             var vis = new AbViewVisibility(view);
-            if (o.VisibleOnly && !ceilSrc.IsHost)
+            if (o.VisibleOnly && (!ceilSrc.IsHost || sources.Any(s => s.Use && !s.IsHost)))
             {
                 long primeMs = vis.PrimeViewCollector();
                 diagnostics?.Metric("view_visibility_prime_ms", primeMs);

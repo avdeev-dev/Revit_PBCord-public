@@ -43,7 +43,7 @@ jobs:
         run: ./tools/update2/ceiling-folder/build.ps1 -Year '${{ matrix.revit }}'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: PBCord-0.7.9-Update21-Folder-Revit${{ matrix.revit }}
+          name: PBCord-Update21-Folder-Revit${{ matrix.revit }}
           path: ceiling-folder-kit/
           if-no-files-found: error
 

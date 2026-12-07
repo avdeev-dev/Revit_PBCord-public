@@ -19,7 +19,7 @@ def collect_folder_alpha(p,output):
     for year in YEARS:
         source=output/"source"/str(year)
         source.mkdir(parents=True)
-        artifact=f"{p['product']}-{p['version']}-Update21-Folder-Revit{year}"
+        artifact=f"{p['product']}-Update21-Folder-Revit{year}"
         gh("run","download",p["run"],"--repo",p["repository"],"--name",artifact,"--dir",source)
         report=read(source/"REPORT.txt",4096).decode("ascii").splitlines()
         require(len(report)==3 and report[0]=="Alpha acceptance only; not Stable.","Folder artifact report")
