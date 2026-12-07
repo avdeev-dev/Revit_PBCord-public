@@ -13,7 +13,7 @@ $pin=$config.artifacts.PSObject.Properties[$Year].Value
 $artifact=gh api "repos/$($config.repository)/actions/artifacts/$($pin.id)"
 if($LASTEXITCODE -ne 0){throw 'Baseline artifact unavailable'}
 $a=$artifact | ConvertFrom-Json
-if($a.expired -or $a.digest -cne $pin.digest -or $a.workflow_run.id -ne $config.run -or $a.name -cne "PBCord-$($config.version)-Update21-Folder-Revit$Year"){throw 'Baseline artifact mismatch'}
+if($a.expired -or $a.digest -cne $pin.digest -or $a.workflow_run.id -ne $config.run -or $a.name -cne "PBCord-Update21-Folder-Revit$Year"){throw 'Baseline artifact mismatch'}
 $endpoint="repos/$($config.repository)/actions/artifacts/$($pin.id)/zip"
 cmd.exe /d /c "gh api $endpoint > ceiling-baseline-artifact.zip"
 if($LASTEXITCODE -ne 0){throw 'Baseline download failed'}

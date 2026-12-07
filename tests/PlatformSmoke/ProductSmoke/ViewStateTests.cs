@@ -57,6 +57,9 @@ static class ViewStateTests {
         "ceiling coverage accepts horizontal modeled faces only");
   Check(!CeilingFootprintRules.ShouldAnalyze(false,0)&&!CeilingFootprintRules.ShouldAnalyze(true,0)&&
         CeilingFootprintRules.ShouldAnalyze(true,1),"ceiling bounding box alone is not valid coverage");
+  Check(CeilingFootprintRules.MatchesCategory(-2000038,-2000038)&&
+        !CeilingFootprintRules.MatchesCategory(-2000038,-2000032),
+        "linked category matching preserves signed Revit category ids");
   Check(!CeilingFootprintRules.ShouldReplaceResults(0)&&!CeilingFootprintRules.ShouldReplaceResults(-1)&&
         CeilingFootprintRules.ShouldReplaceResults(1),"zero ceiling targets preserve previous results");
   Check(CeilingFootprintRules.CoverageMinZ(0,4)==0&&CeilingFootprintRules.CoverageMinZ(2,-1)==-1,

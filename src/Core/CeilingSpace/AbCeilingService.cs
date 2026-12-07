@@ -252,10 +252,21 @@ namespace PBCord
         static RevitLinkInstance Inst(Document doc, AbSource src, int k) =>
             !src.IsHost && k < src.InstanceIds.Count ? doc.GetElement(src.InstanceIds[k]) as RevitLinkInstance : null;
 
-        static ICollection<Element> Collect(Document doc, View view, AbSource src, int k, ElementFilter filter,
-                                           bool visibleOnly, AbViewVisibility vis, out int visibleLinkIds)
+        struct LinkCollectStats
         {
-            visibleLinkIds = -1;
+            public int VisibleElements;
+            public int SourceDocumentElements;
+            public int MappedElements;
+            public int UnresolvedElements;
+            public int CategoryMatches;
+            public string CategorySummary;
+        }
+
+        static ICollection<Element> Collect(Document doc, View view, AbSource src, int k, ElementFilter filter,
+                                           bool visibleOnly, AbViewVisibility vis, long? exactCategoryId,
+                                           out LinkCollectStats stats)
+        {
+            stats = new LinkCollectStats { VisibleElements = -1 };
             if (!visibleOnly)
             {
                 using (var collector = new FilteredElementCollector(src.Doc))
@@ -272,38 +283,83 @@ namespace PBCord
                 !(doc.GetElement(src.InstanceIds[k]) is RevitLinkInstance inst) ||
                 !vis.InstanceVisible(inst))
             {
-                visibleLinkIds = 0;
+                stats.VisibleElements = 0;
                 return new List<Element>();
             }
 
             try
             {
-                // The three-argument collector returns ids belonging to this link instance.
-                // Resolve them through the linked document so category/workset/geometry reads
-                // always use the owning document, not a host-view proxy.
-                ICollection<ElementId> ids;
+                // Materialize the linked Elements directly from Revit's host-view/link-instance
+                // collector. Do not treat its ElementIds as host-document IDs and then re-query
+                // them through a second collector: that loses the owning-document context.
+                ICollection<Element> visibleElements;
                 using (var visibleCollector = new FilteredElementCollector(doc, view.Id, inst.Id))
-                    ids = visibleCollector.WhereElementIsNotElementType().ToElementIds();
+                    visibleElements = visibleCollector.WhereElementIsNotElementType().ToElements();
 
-                visibleLinkIds = ids.Count;
-                if (ids.Count == 0) return new List<Element>();
+                stats.VisibleElements = visibleElements.Count;
+                if (visibleElements.Count == 0) return new List<Element>();
 
-                using (var linkedCollector = new FilteredElementCollector(src.Doc, ids))
+                var matched = new List<Element>();
+                var categoryCounts = new Dictionary<long, (string name, int count)>();
+                foreach (Element visibleElement in visibleElements)
                 {
-                    var matched = linkedCollector.WherePasses(filter).WhereElementIsNotElementType().ToElements();
-                    if (matched.Count > 0) return matched;
+                    Element element = visibleElement;
+                    bool belongsToSource = false;
+                    try { belongsToSource = Equals(visibleElement.Document, src.Doc); } catch { }
+
+                    if (belongsToSource)
+                    {
+                        stats.SourceDocumentElements++;
+                    }
+                    else
+                    {
+                        // Defensive fallback for API wrappers that expose an id but not the
+                        // original linked Element object. Resolve only in the owning link document.
+                        try { element = src.Doc.GetElement(visibleElement.Id); }
+                        catch { element = null; }
+                        if (element == null)
+                        {
+                            stats.UnresolvedElements++;
+                            continue;
+                        }
+                        stats.MappedElements++;
+                    }
+
+                    Category category = element.Category;
+                    if (category != null)
+                    {
+                        long categoryId = category.Id.Value;
+                        if (categoryCounts.TryGetValue(categoryId, out var row))
+                            categoryCounts[categoryId] = (row.name, row.count + 1);
+                        else
+                            categoryCounts[categoryId] = (category.Name, 1);
+                    }
+
+                    bool passes = exactCategoryId.HasValue
+                        ? category != null && CeilingFootprintRules.MatchesCategory(category.Id.Value, exactCategoryId.Value)
+                        : filter.PassesFilter(element);
+                    if (!passes) continue;
+
+                    stats.CategoryMatches++;
+                    matched.Add(element);
                 }
 
-                // Defensive fallback for Revit builds where the category filter is not
-                // evaluated correctly against a link-view collector's returned id set.
-                var fallback = new List<Element>();
-                foreach (ElementId id in ids)
+                stats.CategorySummary = string.Join("; ", categoryCounts
+                    .OrderByDescending(x => x.Value.count)
+                    .ThenBy(x => x.Value.name, StringComparer.CurrentCultureIgnoreCase)
+                    .Take(8)
+                    .Select(x => $"{x.Value.name} [ID {x.Key}]: {x.Value.count}"));
+
+                if (stats.VisibleElements > 0 &&
+                    stats.SourceDocumentElements + stats.MappedElements == 0)
                 {
-                    Element element = src.Doc.GetElement(id);
-                    if (element == null || element is ElementType) continue;
-                    if (filter.PassesFilter(element)) fallback.Add(element);
+                    throw new InvalidOperationException(
+                        $"Revit вернул {stats.VisibleElements} видимых элементов связи «{src.Name}», " +
+                        $"но ни один не удалось разрешить в документе связи «{src.Doc.Title}». " +
+                        "Проверка отменена, прежние результаты сохранены.");
                 }
-                return fallback;
+
+                return matched;
             }
             catch (Exception ex)
             {
@@ -374,17 +430,27 @@ namespace PBCord
             var catId = new ElementId(o.CeilingCategoryId);
             var catFilter = new ElementCategoryFilter(catId);
             int noSolid = 0, noFootprint = 0;
-            int visibleLinkIdsTotal = -1, ceilingCategoryElements = 0;
+            int visibleLinkElementsTotal = -1, ceilingCategoryElements = 0;
+            int linkedSourceDocumentElements = 0, linkedMappedElements = 0, linkedUnresolvedElements = 0;
+            int linkedCategoryMatches = 0;
+            string linkedCategorySummary = "";
             int afterWorkset = 0, afterSpatialFilters = 0, withSolidGeometry = 0;
             for (int k = 0; k < ceilSrc.Transforms.Count; k++)
             {
                 var tr = ceilSrc.Transforms[k];
                 var inst = Inst(doc, ceilSrc, k);
-                var collected = Collect(doc, view, ceilSrc, k, catFilter, o.VisibleOnly, vis, out int visibleLinkIds);
-                if (visibleLinkIds >= 0)
+                var collected = Collect(doc, view, ceilSrc, k, catFilter, o.VisibleOnly, vis,
+                    o.CeilingCategoryId, out LinkCollectStats linkStats);
+                if (linkStats.VisibleElements >= 0)
                 {
-                    if (visibleLinkIdsTotal < 0) visibleLinkIdsTotal = 0;
-                    visibleLinkIdsTotal += visibleLinkIds;
+                    if (visibleLinkElementsTotal < 0) visibleLinkElementsTotal = 0;
+                    visibleLinkElementsTotal += linkStats.VisibleElements;
+                    linkedSourceDocumentElements += linkStats.SourceDocumentElements;
+                    linkedMappedElements += linkStats.MappedElements;
+                    linkedUnresolvedElements += linkStats.UnresolvedElements;
+                    linkedCategoryMatches += linkStats.CategoryMatches;
+                    if (linkedCategorySummary.Length == 0 && !string.IsNullOrEmpty(linkStats.CategorySummary))
+                        linkedCategorySummary = linkStats.CategorySummary;
                 }
                 ceilingCategoryElements += collected.Count;
 
@@ -440,10 +506,20 @@ namespace PBCord
             }
 
             int noCoverage = noSolid + noFootprint;
-            if (visibleLinkIdsTotal >= 0)
+            if (visibleLinkElementsTotal >= 0)
             {
-                diagnostics?.Metric("ceiling_view_visible_ids", visibleLinkIdsTotal);
-                log.Add($"Видимость связи: элементов, возвращённых Revit для вида, — {visibleLinkIdsTotal}; совпадений выбранной категории — {ceilingCategoryElements}.");
+                diagnostics?.Metric("ceiling_view_visible_elements", visibleLinkElementsTotal);
+                diagnostics?.Metric("ceiling_link_source_document_elements", linkedSourceDocumentElements);
+                diagnostics?.Metric("ceiling_link_elements_mapped_by_id", linkedMappedElements);
+                diagnostics?.Metric("ceiling_link_elements_unresolved", linkedUnresolvedElements);
+                diagnostics?.Metric("ceiling_link_category_matches", linkedCategoryMatches);
+                diagnostics?.Metric("ceiling_selected_category_id", o.CeilingCategoryId);
+                log.Add($"Видимость связи: Revit вернул {visibleLinkElementsTotal} элементов; " +
+                        $"принадлежат документу связи — {linkedSourceDocumentElements}; " +
+                        $"сопоставлены по ID — {linkedMappedElements}; не разрешены — {linkedUnresolvedElements}; " +
+                        $"совпадений категории — {linkedCategoryMatches}.");
+                if (ceilingCategoryElements == 0 && !string.IsNullOrEmpty(linkedCategorySummary))
+                    log.Add("Категории среди видимых элементов связи: " + linkedCategorySummary + ".");
             }
             diagnostics?.Metric("ceiling_category_elements", ceilingCategoryElements);
             diagnostics?.Metric("ceiling_after_workset", afterWorkset);
@@ -453,11 +529,11 @@ namespace PBCord
             diagnostics?.Metric("ceiling_no_footprint", noFootprint);
             diagnostics?.Metric("ceiling_targets", res.Count);
 
-            string catName = Category.GetCategory(doc, catId)?.Name ?? "потолки";
+            string catName = Category.GetCategory(ceilSrc.Doc, catId)?.Name ?? "потолки";
             log.Add($"Потолков «{catName}» ({ceilSrc.Name}" + (cws.Length > 0 ? $", «{cws}»" : "") +
                     $"{(o.Area.HasValue ? ", в выделенной области" : ", на виде")}: {res.Count}" +
                     (noCoverage > 0 ? $" (без проверяемой горизонтальной геометрии — пропущено: {noCoverage})." : "."));
-            if (o.VisibleOnly && visibleLinkIdsTotal == 0)
+            if (o.VisibleOnly && visibleLinkElementsTotal == 0)
                 log.Add("Revit не вернул видимые элементы выбранной связи для этого вида. Проверьте настройки видимости связи; предыдущие результаты будут сохранены.");
             if (res.Count == 0) return res;
 
@@ -490,7 +566,7 @@ namespace PBCord
                 {
                     var tr = src.Transforms[k];
                     var sInst = Inst(doc, src, k);
-                    foreach (Element e in Collect(doc, view, src, k, filter, o.VisibleOnly, vis, out _))
+                    foreach (Element e in Collect(doc, view, src, k, filter, o.VisibleOnly, vis, null, out _))
                     {
                     pr.Report(0);
                         if (Excluded(e)) continue;

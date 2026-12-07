@@ -1,10 +1,10 @@
 {
   "product": "PBCord",
   "repository": "avdeev-dev/Revit_PBCord-public",
-  "commit": "65e695ed8ffed005e66bba9eeaa8a3386d625d06",
-  "run": 47769754458,
+  "commit": "a54af90a4e2bb08180bb83c92430052159aed064",
+  "run": 47802744485,
   "artifact": "PBCord-Update2-Revit",
-  "version": "0.7.10",
+  "version": "0.7.11",
   "loaderVersion": "0.7.5",
   "bootstrapVersion": "2.1.0.0",
   "contract": 2,
