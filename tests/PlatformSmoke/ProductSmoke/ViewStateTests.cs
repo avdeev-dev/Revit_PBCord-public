@@ -52,6 +52,11 @@ static class ViewStateTests {
   Check(RoomNameGroups.Decode(RoomNameGroups.Encode(roomNames)).SetEquals(roomNames),"room group profile roundtrip");
   Check(RoomNameGroups.ContainsAll(new[]{"АР","ВК"},new[]{"ар"})&&!RoomNameGroups.ContainsAll(new[]{"АР"},new[]{"ВК"}),"stale room group rejected");
   Check(RoomNameGroups.Decode("").Count==0,"empty group selection remains empty");
+  Check(CeilingFootprintRules.IsHorizontalFace(1)&&CeilingFootprintRules.IsHorizontalFace(-1)&&
+        !CeilingFootprintRules.IsHorizontalFace(0.5)&&!CeilingFootprintRules.IsHorizontalFace(double.NaN),
+        "ceiling coverage accepts horizontal modeled faces only");
+  Check(!CeilingFootprintRules.ShouldAnalyze(false,0)&&!CeilingFootprintRules.ShouldAnalyze(true,0)&&
+        CeilingFootprintRules.ShouldAnalyze(true,1),"ceiling bounding box alone is not valid coverage");
   double sharedOffset=RoomBoundaryProjection.CommonVerticalOffset(10,2);
   Check(RoomBoundaryProjection.AreConnected(1,2,10.25,1,2,10.25,sharedOffset,sharedOffset),"shared room boundary offset preserves adjacent endpoints");
   double nextSegmentOffset=RoomBoundaryProjection.CommonVerticalOffset(10.25,2);

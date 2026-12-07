@@ -77,6 +77,8 @@ namespace PBCord
     {
         public Element Target;
         public List<Solid> Solids = new List<Solid>();
+        // Vertical prisms made from the actual horizontal face loops of the modeled ceiling.
+        public List<Solid> Coverage = new List<Solid>();
         public Box B;              // габарит в координатах основной модели
         public double LevelZ;      // отметка уровня потолка (верх габарита)
         public double BottomZ, TopZ;
@@ -161,6 +163,50 @@ namespace PBCord
             catch (OperationCanceledException) { throw; }
             catch when (!strict) { }
             return list;
+        }
+
+        /// <summary>
+        /// Builds vertical coverage prisms from real horizontal face boundaries.
+        /// Bounding boxes are deliberately not accepted as a substitute for modeled ceiling geometry.
+        /// </summary>
+        static List<Solid> CeilingFootprints(List<Solid> solids,double minZ,double maxZ,Action checkpoint)
+        {
+            var result=new List<Solid>();
+            double margin=U.Mm(1),baseZ=minZ-margin,height=maxZ-minZ+2*margin;
+            if(height<=0)return result;
+            foreach(var solid in solids)
+            {
+                checkpoint?.Invoke();
+                foreach(Face face in solid.Faces)
+                {
+                    checkpoint?.Invoke();
+                    if(!(face is PlanarFace planar)||!CeilingFootprintRules.IsHorizontalFace(planar.FaceNormal.Z))continue;
+                    try
+                    {
+                        var sourceLoops=planar.GetEdgesAsCurveLoops();
+                        if(sourceLoops==null||sourceLoops.Count==0)continue;
+                        var move=Transform.CreateTranslation(new XYZ(0,0,baseZ-planar.Origin.Z));
+                        var loops=new List<CurveLoop>();
+                        foreach(var sourceLoop in sourceLoops)
+                        {
+                            checkpoint?.Invoke();
+                            var loop=new CurveLoop();
+                            foreach(Curve curve in sourceLoop)
+                            {
+                                checkpoint?.Invoke();
+                                loop.Append(curve.CreateTransformed(move));
+                            }
+                            if(loop.Count()>0)loops.Add(loop);
+                        }
+                        if(loops.Count==0)continue;
+                        var mask=GeometryCreationUtilities.CreateExtrusionGeometry(loops,XYZ.BasisZ,height);
+                        if(HasVolume(mask))result.Add(mask);
+                    }
+                    catch(OperationCanceledException){throw;}
+                    catch(Exception){/* Invalid/unsupported face: skip it; never fall back to the element bounding box. */}
+                }
+            }
+            return result;
         }
 
         static Box SolidBox(Solid s)
@@ -320,8 +366,8 @@ namespace PBCord
         // ============================================================ проверка
 
         /// <summary>
-        /// Потолки из выбранной связи; для каждого — участки инженерных элементов над потолком (с зазором меньше заданного)
-        /// и под потолком (если элемент проходит над каким-то потолком, но ниже другого — это «под потолком»).
+        /// Проверяет инженерную геометрию только внутри фактической проекции смоделированных потолков.
+        /// Части элементов за пределами контура потолка не становятся результатами проверки.
         /// </summary>
         public static List<AbCeil> Analyze(Document doc, ViewPlan view, AbOptions o, List<AbSource> sources, AbSource ceilSrc,
                                            List<string> log, IProgressSink pr, WFAS.Diagnostics.RunDiagnostics diagnostics = null)
@@ -341,7 +387,7 @@ namespace PBCord
             pr.Phase("Чтение потолков…", 1);
             var catId = new ElementId(o.CeilingCategoryId);
             var catFilter = new ElementCategoryFilter(catId);
-            int flatCeil = 0;
+            int noCoverage = 0;
             for (int k = 0; k < ceilSrc.Transforms.Count; k++)
             {
                 var tr = ceilSrc.Transforms[k];
@@ -363,26 +409,26 @@ namespace PBCord
                         if (lv == null || !o.CeilingLevels.Contains(lv.Name)) continue;
                     }
                     var sol = Solids(e, tr, () => pr.Report(0));
-                    if (sol.Count == 0) flatCeil++;
-                    double lo = hb.MinZ, hi = hb.MaxZ;
-                    if (sol.Count > 0)
+                    var coverage=CeilingFootprints(sol,region.MinZ,region.MaxZ,()=>pr.Report(0));
+                    if(!CeilingFootprintRules.ShouldAnalyze(sol.Count>0,coverage.Count))
+                    {noCoverage++;continue;}
+                    double lo=double.MaxValue,hi=double.MinValue;
+                    foreach(var s in sol)
                     {
-                        lo = double.MaxValue; hi = double.MinValue;
-                        foreach (var s in sol)
-                        {
-                            pr.Report(0);
-                            var b = SolidBox(s);
-                            lo = Math.Min(lo, b.MinZ);
-                            hi = Math.Max(hi, b.MaxZ);
-                        }
+                        pr.Report(0);
+                        var b=SolidBox(s);
+                        lo=Math.Min(lo,b.MinZ);
+                        hi=Math.Max(hi,b.MaxZ);
                     }
-                    res.Add(new AbCeil { Target = e, Solids = sol, B = hb, LevelZ = hb.MaxZ, BottomZ = lo, TopZ = hi });
+                    Box coverageBox=SolidBox(coverage[0]);
+                    foreach(var mask in coverage.Skip(1))coverageBox=Union(coverageBox,SolidBox(mask));
+                    res.Add(new AbCeil { Target=e,Solids=sol,Coverage=coverage,B=coverageBox,LevelZ=hb.MaxZ,BottomZ=lo,TopZ=hi });
                 }
             }
             string catName = Category.GetCategory(doc, catId)?.Name ?? "потолки";
             log.Add($"Потолков «{catName}» ({ceilSrc.Name}" + (cws.Length > 0 ? $", «{cws}»" : "") +
                     $"{(o.Area.HasValue ? ", в выделенной области" : ", на виде")}: {res.Count}" +
-                    (flatCeil > 0 ? $" (без объёма — призмы нет, берётся габарит: {flatCeil})." : "."));
+                    (noCoverage > 0 ? $" (без проверяемой горизонтальной геометрии — пропущено: {noCoverage})." : "."));
             if (res.Count == 0) return res;
 
             // 2. габарит всех потолков в плане — грубый отсев элементов, до которых проверка не достанет
@@ -452,7 +498,7 @@ namespace PBCord
             var solCache = new Dictionary<(ElementId, (int, int)), List<Solid>>();
             long cacheHits=0, cacheMisses=0, cacheRefs=0;
             pr.Phase("Проверка зазоров у потолков…", res.Count);
-            int n = 0, below = 0, above = 0, cross = 0, noBody = 0, floorExcluded=0, floorTrimmed=0, roomSkipped=0;
+            int n = 0, below = 0, above = 0, cross = 0, noBody = 0, floorExcluded=0, floorTrimmed=0, roomSkipped=0, ceilingScopeSkipped=0;
             foreach (var c in res)
             {
                 pr.Report(++n);
@@ -499,7 +545,12 @@ namespace PBCord
                             catch(OperationCanceledException){throw;}
                             catch(Exception ex){throw new InvalidOperationException($"Не удалось ограничить геометрию элемента {cand.e.Id.Value} помещениями. Проверка отменена, прежние результаты сохранены.",ex);}
                             if(scoped.Count==0){roomSkipped++;continue;}
-                            foreach (var s in scoped)
+                            List<Solid> ceilingScoped;
+                            try{ceilingScoped=ClipToCeilingFootprints(scoped,c.Coverage,()=>pr.Report(n));}
+                            catch(OperationCanceledException){throw;}
+                            catch(Exception ex){throw new InvalidOperationException($"Не удалось ограничить геометрию элемента {cand.e.Id.Value} фактическим контуром потолка {c.Target.Id.Value}. Проверка отменена, прежние результаты сохранены.",ex);}
+                            if(ceilingScoped.Count==0){ceilingScopeSkipped++;continue;}
+                            foreach (var s in ceilingScoped)
                             {
                                 pr.Report(n);
                                 var sb = SolidBox(s);
@@ -536,8 +587,10 @@ namespace PBCord
             diagnostics?.Metric("floor_excluded",floorExcluded);
             diagnostics?.Metric("floor_trimmed",floorTrimmed);
             diagnostics?.Metric("room_skipped",roomSkipped);
+            diagnostics?.Metric("ceiling_scope_skipped",ceilingScopeSkipped);
             if(o.ExcludeFloorGeometry)log.Add($"Пол АР: полностью исключено {floorExcluded}, частично обрезано {floorTrimmed} элементов.");
             if(o.UseRoomFilter)log.Add($"Вне выбранных помещений пропущено сопоставлений: {roomSkipped}.");
+            log.Add($"За фактическим контуром потолка пропущено сопоставлений: {ceilingScopeSkipped}.");
             log.Add($"Геометрическая проверка: {geometryTimer.ElapsedMilliseconds} мс; кэш тел: {solCache.Count} элементов.");
             void AddPart(AbCeil cz, (Element e, AbSource src, Transform tr, Box hb, XYZ axis, string kind, (int source, int instance) slot) cand,
                          Solid s, Box sb, string rel)
@@ -1106,6 +1159,38 @@ namespace PBCord
                     try{solid=GeometryCreationUtilities.CreateExtrusionGeometry(loops,XYZ.BasisZ,maxTop-bottom);}
                     catch(Exception ex){throw new InvalidOperationException($"Не удалось построить объём маски помещения «{RoomName(room)}» (ID {room.Id.Value}). Проверьте плоские замкнутые границы помещения в модели АР.",ex);}
                     result.Add(new AbRoomMask{Solid=solid,B=box});
+                }
+            }
+            return result;
+        }
+
+        /// <summary>Retains only the parts of engineering solids inside the actual ceiling footprint.</summary>
+        static List<Solid> ClipToCeilingFootprints(List<Solid> bodies,List<Solid> footprints,Action checkpoint)
+        {
+            var result=new List<Solid>();
+            foreach(var body in bodies)
+            {
+                checkpoint();
+                var bodyBox=SolidBox(body);
+                var remaining=new List<Solid>{body};
+                foreach(var mask in footprints)
+                {
+                    checkpoint();
+                    var maskBox=SolidBox(mask);
+                    if(!OverlapXY(bodyBox,maskBox))continue;
+                    var next=new List<Solid>();
+                    foreach(var piece in remaining)
+                    {
+                        checkpoint();
+                        if(!OverlapXYZ(SolidBox(piece),maskBox)){next.Add(piece);continue;}
+                        var intersection=BooleanOperationsUtils.ExecuteBooleanOperation(piece,mask,BooleanOperationsType.Intersect);
+                        if(!HasVolume(intersection)){next.Add(piece);continue;}
+                        result.AddRange(Pieces(intersection));
+                        if(intersection.Volume<piece.Volume-1e-9)
+                            next.AddRange(Pieces(BooleanOperationsUtils.ExecuteBooleanOperation(piece,mask,BooleanOperationsType.Difference)));
+                    }
+                    remaining=next;
+                    if(remaining.Count==0)break;
                 }
             }
             return result;
