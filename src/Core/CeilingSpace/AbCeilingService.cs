@@ -255,112 +255,53 @@ namespace PBCord
         static IEnumerable<Element> Collect(Document doc, View view, AbSource src, int k, ElementFilter filter,
                                            bool visibleOnly, AbViewVisibility vis)
         {
-            if (src.IsHost && visibleOnly)
+            if (!visibleOnly)
+                return new FilteredElementCollector(src.Doc).WherePasses(filter).WhereElementIsNotElementType().ToElements();
+
+            if (src.IsHost)
                 return new FilteredElementCollector(doc, view.Id).WherePasses(filter).WhereElementIsNotElementType().ToElements();
-            if (!src.IsHost && visibleOnly && k < src.InstanceIds.Count &&
-                doc.GetElement(src.InstanceIds[k]) is RevitLinkInstance inst && !vis.InstanceVisible(inst))
+
+            if (k >= src.InstanceIds.Count ||
+                !(doc.GetElement(src.InstanceIds[k]) is RevitLinkInstance inst) ||
+                !vis.InstanceVisible(inst))
                 return Enumerable.Empty<Element>();
-            return new FilteredElementCollector(src.Doc).WherePasses(filter).WhereElementIsNotElementType().ToElements();
+
+            // Revit evaluates the actual host-view visibility for this link instance,
+            // including local Plan Region view ranges, link display mode, categories and filters.
+            try
+            {
+                return new FilteredElementCollector(doc, view.Id, inst.Id)
+                    .WherePasses(filter).WhereElementIsNotElementType().ToElements();
+            }
+            catch (Exception ex)
+            {
+                throw new InvalidOperationException(
+                    $"Не удалось получить видимые элементы связи «{src.Name}» на виде «{view.Name}». Проверка отменена, прежние результаты сохранены.", ex);
+            }
         }
 
         /// <summary>
-        /// Видимость элементов связи на виде основной модели: подрезка и секущий диапазон,
-        /// для связей «По основному виду» — скрытые категории и фильтры вида (и его шаблона),
-        /// элементы, скрытые плагином. Собрано так же, как в блоке «Занижение высот».
+        /// Дополнительная видимость, принадлежащая PBCord. Остальную видимость связанных моделей
+        /// (включая Plan Region) вычисляет штатный view-specific FilteredElementCollector Revit.
         /// </summary>
         class AbViewVisibility
         {
-            readonly View _v;
-            readonly Region _region;
-            readonly List<View> _views = new List<View>();
-            readonly List<(HashSet<long> cats, ElementFilter ef)> _hiddenFilters = new List<(HashSet<long>, ElementFilter)>();
+            readonly View _view;
             readonly HashSet<string> _hiddenByPlugin;
-            readonly Dictionary<long, bool> _followsHost = new Dictionary<long, bool>();
-            readonly Dictionary<long, bool> _catHidden = new Dictionary<long, bool>();
 
-            public AbViewVisibility(Document doc, View v)
+            public AbViewVisibility(View view)
             {
-                _v = v;
-                _region = v is ViewPlan vp ? Region.FromView(doc, vp) : null;
-                _views.Add(v);
-                if (v.ViewTemplateId != ElementId.InvalidElementId && doc.GetElement(v.ViewTemplateId) is View t) _views.Add(t);
-                foreach (var vv in _views)
-                {
-                    ICollection<ElementId> ids;
-                    try { ids = vv.GetFilters(); } catch { continue; }
-                    foreach (var fid in ids)
-                    {
-                        try
-                        {
-                            if (vv.GetFilterVisibility(fid)) continue;
-                            try { if (!vv.GetIsFilterEnabled(fid)) continue; } catch { }
-                            if (!(doc.GetElement(fid) is FilterElement fe)) continue;
-                            HashSet<long> cats = null;
-                            ElementFilter ef = null;
-                            if (fe is ParameterFilterElement pfe)
-                            {
-                                cats = new HashSet<long>(pfe.GetCategories().Select(c => c.Value));
-                                ef = pfe.GetElementFilter();
-                            }
-                            else if (fe is SelectionFilterElement) continue;
-                            _hiddenFilters.Add((cats, ef));
-                        }
-                        catch { }
-                    }
-                }
-                _hiddenByPlugin = new HashSet<string>(LinkHiddenStore.Load(v).Select(r => r.Key));
+                _view = view;
+                _hiddenByPlugin = new HashSet<string>(LinkHiddenStore.Load(view).Select(r => r.Key));
             }
 
             public bool InstanceVisible(RevitLinkInstance inst)
             {
-                try { return !inst.IsHidden(_v); } catch { return true; }
+                try { return !inst.IsHidden(_view); } catch { return true; }
             }
 
-            bool FollowsHost(RevitLinkInstance inst)
-            {
-                long k = inst.Id.Value;
-                if (_followsHost.TryGetValue(k, out bool f)) return f;
-                LinkVisibility Mode(ElementId id)
-                {
-                    try { return _v.GetLinkOverrides(id)?.LinkVisibilityType ?? LinkVisibility.ByHostView; }
-                    catch { return LinkVisibility.ByHostView; }
-                }
-                var m = Mode(inst.Id);
-                if (m == LinkVisibility.ByHostView) m = Mode(inst.GetTypeId());
-                return _followsHost[k] = m == LinkVisibility.ByHostView;
-            }
-
-            bool CategoryHidden(Category c)
-            {
-                if (c == null) return false;
-                long k = c.Id.Value;
-                if (_catHidden.TryGetValue(k, out bool h)) return h;
-                h = false;
-                foreach (var vv in _views)
-                    try { if (vv.GetCategoryHidden(c.Id)) { h = true; break; } } catch { }
-                return _catHidden[k] = h;
-            }
-
-            public bool Visible(Element e, Box hb, RevitLinkInstance inst)
-            {
-                if (_region != null)
-                {
-                    if (!_region.IntersectsXY(hb)) return false;
-                    if (hb.MaxZ < _region.MinZ || hb.MinZ > _region.MaxZ) return false;
-                }
-                if (inst != null && _hiddenByPlugin.Contains(inst.Id.Value + "|" + e.UniqueId)) return false;
-                if (inst == null || FollowsHost(inst))
-                {
-                    if (CategoryHidden(e.Category)) return false;
-                    long cat = e.Category?.Id.Value ?? 0;
-                    foreach (var (cats, ef) in _hiddenFilters)
-                    {
-                        if (cats != null && !cats.Contains(cat)) continue;
-                        try { if (ef == null || ef.PassesFilter(e)) return false; } catch { }
-                    }
-                }
-                return true;
-            }
+            public bool PluginVisible(Element e, RevitLinkInstance inst) =>
+                inst == null || !_hiddenByPlugin.Contains(inst.Id.Value + "|" + e.UniqueId);
         }
 
         // ============================================================ проверка
@@ -380,7 +321,7 @@ namespace PBCord
                 return res;
             }
             var region = Region.FromView(doc, view);
-            var vis = new AbViewVisibility(doc, view);
+            var vis = new AbViewVisibility(view);
             string cws = (o.CeilingWorkset ?? "").Trim();
 
             // 1. потолки
@@ -400,26 +341,35 @@ namespace PBCord
                     var bb = e.get_BoundingBox(null);
                     if (bb == null) continue;
                     var hb = Box.FromBoundingBox(bb, tr);
-                    if (!region.IntersectsXY(hb) || hb.MaxZ < region.MinZ || hb.MinZ > region.MaxZ) continue;
+                    if (!region.IntersectsXY(hb) || (!o.VisibleOnly && (hb.MaxZ < region.MinZ || hb.MinZ > region.MaxZ))) continue;
                     if (o.Area.HasValue && !OverlapXY(hb, o.Area.Value)) continue;
-                    if (o.VisibleOnly && !ceilSrc.IsHost && !vis.Visible(e, hb, inst)) continue;
+                    if (o.VisibleOnly && !ceilSrc.IsHost && !vis.PluginVisible(e, inst)) continue;
                     if (o.CeilingLevels.Count > 0)
                     {
                         var lv = e.LevelId != ElementId.InvalidElementId ? ceilSrc.Doc.GetElement(e.LevelId) as Level : null;
                         if (lv == null || !o.CeilingLevels.Contains(lv.Name)) continue;
                     }
                     var sol = Solids(e, tr, () => pr.Report(0));
-                    var coverage=CeilingFootprints(sol,region.MinZ,region.MaxZ,()=>pr.Report(0));
-                    if(!CeilingFootprintRules.ShouldAnalyze(sol.Count>0,coverage.Count))
-                    {noCoverage++;continue;}
+                    if(sol.Count==0){noCoverage++;continue;}
                     double lo=double.MaxValue,hi=double.MinValue;
-                    foreach(var s in sol)
+                    foreach(var solid in sol)
                     {
                         pr.Report(0);
-                        var b=SolidBox(s);
+                        var b=SolidBox(solid);
                         lo=Math.Min(lo,b.MinZ);
                         hi=Math.Max(hi,b.MaxZ);
                     }
+                    // A ceiling visible through a Plan Region may sit outside the parent view's Z range.
+                    // Extend the clipping prism to the real ceiling elevation and the configured over-ceiling gap.
+                    double coverageMinZ = o.VisibleOnly
+                        ? CeilingFootprintRules.CoverageMinZ(region.MinZ,lo)
+                        : region.MinZ;
+                    double coverageMaxZ = o.VisibleOnly
+                        ? CeilingFootprintRules.CoverageMaxZ(region.MaxZ,hi,U.Mm(Math.Max(0,o.GapMm)+1))
+                        : region.MaxZ;
+                    var coverage=CeilingFootprints(sol,coverageMinZ,coverageMaxZ,()=>pr.Report(0));
+                    if(!CeilingFootprintRules.ShouldAnalyze(true,coverage.Count))
+                    {noCoverage++;continue;}
                     Box coverageBox=SolidBox(coverage[0]);
                     foreach(var mask in coverage.Skip(1))coverageBox=Union(coverageBox,SolidBox(mask));
                     res.Add(new AbCeil { Target=e,Solids=sol,Coverage=coverage,B=coverageBox,LevelZ=hb.MaxZ,BottomZ=lo,TopZ=hi });
@@ -469,7 +419,7 @@ namespace PBCord
                         if (bb == null) continue;
                         var hb = Box.FromBoundingBox(bb, tr);
                         if (!OverlapXY(hb, hotB)) continue;
-                        if (o.VisibleOnly && !src.IsHost && !vis.Visible(e, hb, sInst)) { hiddenCnt++; continue; }
+                        if (o.VisibleOnly && !src.IsHost && !vis.PluginVisible(e, sInst)) { hiddenCnt++; continue; }
                         XYZ axis = Axis(e, tr);
                         if (o.SkipVertical && axis != null && Math.Abs(axis.Z) > sinMax) { vertical++; continue; }
                         string kind = src.Group.Length > 0 ? src.Group : src.Name;

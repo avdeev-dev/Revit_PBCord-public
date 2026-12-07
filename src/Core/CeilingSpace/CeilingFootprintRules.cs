@@ -13,5 +13,11 @@ namespace PBCord
 
         internal static bool ShouldAnalyze(bool hasSolidGeometry,int footprintCount) =>
             hasSolidGeometry && footprintCount > 0;
+
+        internal static double CoverageMinZ(double viewMinZ,double ceilingMinZ) =>
+            Math.Min(viewMinZ,ceilingMinZ);
+
+        internal static double CoverageMaxZ(double viewMaxZ,double ceilingMaxZ,double gap) =>
+            Math.Max(viewMaxZ,ceilingMaxZ+Math.Max(0,gap));
     }
 }

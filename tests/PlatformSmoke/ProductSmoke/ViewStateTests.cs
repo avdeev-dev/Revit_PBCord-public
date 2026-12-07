@@ -57,6 +57,11 @@ static class ViewStateTests {
         "ceiling coverage accepts horizontal modeled faces only");
   Check(!CeilingFootprintRules.ShouldAnalyze(false,0)&&!CeilingFootprintRules.ShouldAnalyze(true,0)&&
         CeilingFootprintRules.ShouldAnalyze(true,1),"ceiling bounding box alone is not valid coverage");
+  Check(CeilingFootprintRules.CoverageMinZ(0,4)==0&&CeilingFootprintRules.CoverageMinZ(2,-1)==-1,
+        "ceiling footprint extends to real ceiling elevation below parent range");
+  Check(Math.Abs(CeilingFootprintRules.CoverageMaxZ(3,4,0.05)-4.05)<1e-9&&
+        CeilingFootprintRules.CoverageMaxZ(5,4,0.05)==5,
+        "ceiling footprint extends above parent range by configured gap");
   double sharedOffset=RoomBoundaryProjection.CommonVerticalOffset(10,2);
   Check(RoomBoundaryProjection.AreConnected(1,2,10.25,1,2,10.25,sharedOffset,sharedOffset),"shared room boundary offset preserves adjacent endpoints");
   double nextSegmentOffset=RoomBoundaryProjection.CommonVerticalOffset(10.25,2);
