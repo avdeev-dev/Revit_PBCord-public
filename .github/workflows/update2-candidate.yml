@@ -2,10 +2,13 @@ name: PBCord Update 2.1 candidate
 on:
   workflow_dispatch:
   push:
-    branches: ['dev/update-2.1']
+    branches: ['dev/update-2.1', 'alpha']
 permissions:
   contents: read
   actions: read
+concurrency:
+  group: pbc-update2-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   build:
     name: Update2 candidate / Revit ${{ matrix.revit }}
@@ -43,3 +46,23 @@ jobs:
           name: PBCord-0.7.9-Update21-Folder-Revit${{ matrix.revit }}
           path: ceiling-folder-kit/
           if-no-files-found: error
+
+  publish-alpha:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/alpha'
+    needs: build
+    runs-on: windows-2022
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: true
+      - name: Publish the verified core-only Alpha update and WFAS Update catalog
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python tools/update2/release/publish_alpha.py --run "$env:GITHUB_RUN_ID" --output release-work
+          if($LASTEXITCODE -ne 0){throw 'Alpha update publication failed'}

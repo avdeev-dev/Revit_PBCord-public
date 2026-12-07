@@ -62,7 +62,7 @@ def validate(p, year, channel, source, dest, pe):
     node = nodes[0]
     require(node.attrib.get("Type") == "Application" and node.findtext("AddInId").lower() == p["addinId"], "Addin id")
     require(node.findtext("Assembly").replace("\\", "/") == f"{folder}/{boot}" and node.findtext("FullClassName") == p["bootstrap"]+".BootstrapApp", "Manifest route")
-    for dll, version in [(boot,"2.0.0.0"),(loader,p["loaderVersion"]+".0"),(core,p["version"]+".0")]:
+    for dll, version in [(boot,p["bootstrapVersion"]),(loader,p["loaderVersion"]+".0"),(core,p["version"]+".0")]:
         path = pe / p["product"] / dll
         path.parent.mkdir(parents=True,exist_ok=True)
         path.write_bytes(data[("bootstrap/" if dll==boot else "version/")+dll])

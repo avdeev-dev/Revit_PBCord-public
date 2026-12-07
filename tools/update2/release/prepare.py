@@ -28,7 +28,7 @@ def check_head(p, branch):
 def check_run(p):
     run=api(p["repository"],f"actions/runs/{p['run']}")
     require(run["conclusion"]=="success" and run["status"]=="completed" and run["head_sha"]==p["commit"] and run["workflow_id"]==p["workflowId"],"CI run identity")
-    require(run["head_branch"].lower() in {"dev/update-2.0","alpha","stable"},"Unexpected build branch")
+    require(run["head_branch"].lower() in {"dev/update-2.0","dev/update-2.1","alpha","stable"},"Unexpected build branch")
     jobs=api(p["repository"],f"actions/runs/{p['run']}/jobs?per_page=100")["jobs"]
     for y in YEARS:
         matches=[j for j in jobs if j["name"]==f"Update2 candidate / Revit {y}"]
@@ -68,6 +68,54 @@ def require_alpha(p, stable):
         matches=[a for a in release["assets"] if a["name"]==path.name]
         require(len(matches)==1 and matches[0]["digest"]=="sha256:"+sha(read(path)),"Stable must promote exact Alpha ZIP bytes")
     require(tag_commit(p["repository"],tag)==p["commit"],"Alpha tag moved")
+
+def verify_published_release(p, tag, assets):
+    release=api(p["repository"],"releases/tags/"+tag)
+    require(release["tag_name"]==tag and not release["draft"] and release["prerelease"],"Published Alpha release identity")
+    require(tag_commit(p["repository"],tag)==p["commit"],"Published tag commit mismatch")
+    expected={x.name for x in assets.iterdir() if x.is_file()}
+    rows=release.get("assets",[])
+    require(len(rows)==len(expected) and {x["name"] for x in rows}==expected,"Published asset set mismatch")
+    by_name={x["name"]:x for x in rows}
+    for path in assets.iterdir():
+        if not path.is_file(): continue
+        row=by_name[path.name]
+        require(row.get("state")=="uploaded" and row.get("size")==path.stat().st_size and
+                row.get("digest")=="sha256:"+sha(read(path)),"Published asset digest mismatch: "+path.name)
+    return release
+
+def publish_catalog(p, assets):
+    branch="wfas-update-catalog"
+    remote=subprocess.run(["git","ls-remote","--heads","origin",branch],capture_output=True,text=True)
+    require(remote.returncode==0,"Cannot inspect update catalog branch")
+    if remote.stdout.strip():
+        subprocess.run(["git","fetch","origin",branch],check=True)
+        subprocess.run(["git","checkout","-B",branch,"FETCH_HEAD"],check=True)
+    else:
+        subprocess.run(["git","checkout","--orphan",branch],check=True)
+        subprocess.run(["git","rm","-r","-f","."],check=True)
+    for year in YEARS:
+        stem=f"{p['product']}-v{p['version']}-Revit{year}"
+        source=assets/(stem+"-release.txt")
+        require(source.is_file(),"Missing release descriptor: "+source.name)
+        destination=Path("catalog")/"Alpha"/("Revit"+str(year))/"latest.txt"
+        destination.parent.mkdir(parents=True,exist_ok=True)
+        shutil.copyfile(source,destination)
+    subprocess.run(["git","add","--","catalog/Alpha"],check=True)
+    diff=subprocess.run(["git","diff","--cached","--quiet"])
+    require(diff.returncode in (0,1),"Cannot inspect catalog diff")
+    if diff.returncode==1:
+        subprocess.run(["git","config","user.name","github-actions[bot]"],check=True)
+        subprocess.run(["git","config","user.email","41898282+github-actions[bot]@users.noreply.github.com"],check=True)
+        subprocess.run(["git","commit","-m",f"Publish PBCord {p['version']} Alpha update catalog"],check=True)
+        subprocess.run(["git","push","origin","HEAD:"+branch],check=True)
+    for year in YEARS:
+        stem=f"{p['product']}-v{p['version']}-Revit{year}"
+        expected=read(assets/(stem+"-release.txt"),4096)
+        actual=subprocess.check_output(["git","show",f"HEAD:catalog/Alpha/Revit{year}/latest.txt"])
+        require(actual==expected,"Catalog pointer mismatch: Revit "+str(year))
+    print("Published Alpha catalog pointers for Revit 2024–2027; Stable catalog untouched.")
+
 def main():
     ap=argparse.ArgumentParser()
     ap.add_argument("--mode",choices=["check","prepare","draft"],required=True)
