@@ -48,6 +48,6 @@ def main():
         dest.write_bytes(payload)
     output=Path("ceiling-folder-output")
     produce(stage,output,"PBCord",args.year,cfg["next"],"Alpha",os.environ["GITHUB_SHA"],2,bp,lp,cp,addin)
-    print("PASS exact 0.7.6 Update 2.1 seed; Bootstrap, Loader and addin copied byte-for-byte")
+    print(f"PASS exact {cfg['version']} Update 2.1 seed; Bootstrap, Loader and addin copied byte-for-byte")
 if __name__=="__main__":
     main()
