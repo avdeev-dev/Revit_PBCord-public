@@ -1,4 +1,4 @@
-"""CI only. Produce a folder-source Alpha update from the exact published 0.7.6 Update 2.1 artifact."""
+"""CI only. Produce a folder-source Alpha update from the exact version-pinned Update 2.1 baseline artifact."""
 import argparse, io, json, os, sys, zipfile
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"release"))
