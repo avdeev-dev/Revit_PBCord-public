@@ -73,3 +73,11 @@ assert 'Checked = false' in ceiling_form
 assert 'IsValidRectangle' in ceiling_rules
 assert 'rectangleBounds=hb' in ceiling_service
 print('PASS: opt-in rectangular ceiling scope, actual-contour default, element-bounds fallback, and persistent setting.')
+
+folder_builder_17 = (root/'tools/update2/ceiling-folder/build-from-0.7.17.ps1').read_text(encoding='utf-8-sig')
+folder_pack_17 = (root/'tools/update2/ceiling-folder/pack-from-0.7.17.py').read_text(encoding='utf-8-sig')
+assert 'baseline-0.7.17.json' in folder_builder_17
+assert 'ceiling-folder-input-0.7.17' in folder_builder_17
+assert 'ceiling-folder-baseline-0.7.17' in folder_builder_17
+assert 'ceiling-folder-output-0.7.17' in folder_builder_17
+assert 'PBCord-Update21-Folder-0.7.17-Revit' in (root/'.github/workflows/unified-candidate.yml').read_text(encoding='utf-8-sig')

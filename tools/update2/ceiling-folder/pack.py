@@ -1,4 +1,4 @@
-"""CI only. Produce a folder-source Alpha update from an exact, version-pinned Update 2.1 baseline artifact."""
+"""CI only. Produce a folder-source Alpha update from the exact version-pinned Update 2.1 baseline artifact."""
 import argparse, io, json, os, sys, zipfile
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"release"))
@@ -10,14 +10,12 @@ def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--year",type=int,choices=range(2024,2028),required=True)
     parser.add_argument("--core",type=Path,required=True)
-    parser.add_argument("--baseline-config",type=Path,default=Path("tools/update2/ceiling-folder/baseline.json"))
-    parser.add_argument("--work-root",type=Path,default=Path("ceiling-folder-work"))
     args=parser.parse_args()
-    cfg=json.loads(args.baseline_config.read_text(encoding="utf-8-sig"))
+    cfg=json.loads(Path(__file__).with_name("baseline.json").read_text())
     require(os.environ["GITHUB_REPOSITORY"]==cfg["repository"],"Wrong repository")
-    require(Path("VERSION.txt").read_text(encoding="utf-8-sig").strip()==cfg["next"],"Wrong version")
-    require(Path("src/Loader/VERSION.txt").read_text(encoding="utf-8-sig").strip()==cfg["loaderVersion"],"Loader version changed")
-    root=args.work_root/"input"/"PBCord"/"Alpha"/("Revit"+str(args.year))
+    require(Path("VERSION.txt").read_text().strip()==cfg["next"],"Wrong version")
+    require(Path("src/Loader/VERSION.txt").read_text().strip()==cfg["loaderVersion"],"Loader version changed")
+    root=Path("ceiling-folder-input")/"PBCord"/"Alpha"/("Revit"+str(args.year))
     stem=f"PBCord-v{cfg['version']}-Revit{args.year}"
     archive=read(root/cfg["version"]/(stem+".zip"))
     desc=read(root/cfg["version"]/(stem+"-release.txt"),4096)
@@ -38,17 +36,17 @@ def main():
     require([sha(data[lp]),sha(data[cp]),dependency,sha(data[bp])]==identity[5:9],"Baseline DLL identity")
     new_core=read(args.core)
     require(sha(new_core)!=sha(data[cp]),"Core unchanged")
-    baseline_dir=args.work_root/"baseline"
-    stage=args.work_root/"stage"
-    output=args.work_root/"output"
-    baseline_dir.mkdir(parents=True)
-    stage.mkdir(parents=True)
+    data[cp]=new_core
+    baseline_dir=Path("ceiling-folder-baseline")
+    stage=Path("ceiling-folder-stage")
+    baseline_dir.mkdir();stage.mkdir()
     (baseline_dir/"seed.zip").write_bytes(archive)
     (baseline_dir/"seed-release.txt").write_bytes(desc)
     for name,payload in data.items():
         dest=stage/name
         dest.parent.mkdir(parents=True,exist_ok=True)
         dest.write_bytes(payload)
+    output=Path("ceiling-folder-output")
     produce(stage,output,"PBCord",args.year,cfg["next"],"Alpha",os.environ["GITHUB_SHA"],2,bp,lp,cp,addin)
     print(f"PASS exact {cfg['version']} Update 2.1 seed; Bootstrap, Loader and addin copied byte-for-byte")
 if __name__=="__main__":
