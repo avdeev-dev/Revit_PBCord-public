@@ -29,6 +29,8 @@ static class Program {
   Check(CeilingGeometryRules.ShouldUseGeometryFallback(0,611), "geometry fallback activates when index misses all candidates");
   Check(!CeilingGeometryRules.ShouldUseGeometryFallback(1,611), "geometry fallback stays off when index found candidates");
   Check(!CeilingGeometryRules.ShouldUseGeometryFallback(0,0), "geometry fallback stays off for an empty candidate pool");
+  Check(!CeilingGeometryRules.ShouldUseGeometryFallback(0,5001), "geometry fallback is bounded for large candidate pools");
+  Check(CeilingGeometryRules.GeometryFallbackCandidateLimit==5000, "geometry fallback safety limit is explicit");
   Check(FloorScopeRules.IsConfigured(true,true,true), "complete AR floor selection accepted");
   Check(!FloorScopeRules.IsConfigured(false,true,true), "missing AR floor model rejected as incomplete");
   Check(FloorScopeRules.RequiresFloorConfiguration(1), "floor elevation reference requires AR floor selection");
