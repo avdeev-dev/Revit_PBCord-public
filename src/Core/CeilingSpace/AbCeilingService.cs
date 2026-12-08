@@ -947,9 +947,19 @@ namespace PBCord
                         }
 
                         bool touchesUnderside=CeilingFootprintRules.TouchesUnderside(lo,hi,c.BottomZ,tol);
-                        int intersectionFailures=0;
-                        var crossParts=IntersectCeilingSolids(s,c,()=>pr.Report(n),out intersectionFailures);
-                        ceilingIntersectionFailures+=intersectionFailures;
+                        var crossParts=new List<Solid>();
+                        if(lo<=c.TopZ+tol&&hi>=c.BottomZ-tol)
+                        {
+                            // Restrict Boolean tests to the measured ceiling thickness; unrelated
+                            // family geometry above the actual top face must not become a clash.
+                            var crossProbe=ClipToZRange(s,c.BottomZ-tol,c.TopZ+tol,()=>pr.Report(n));
+                            foreach(var probe in crossProbe)
+                            {
+                                int intersectionFailures=0;
+                                crossParts.AddRange(IntersectCeilingSolids(probe,c,()=>pr.Report(n),out intersectionFailures));
+                                ceilingIntersectionFailures+=intersectionFailures;
+                            }
+                        }
                         if(crossParts.Count==0&&touchesUnderside)
                             crossParts=ClipToZRange(s,c.BottomZ-tol,c.BottomZ+tol,()=>pr.Report(n));
                         foreach(var part in crossParts)

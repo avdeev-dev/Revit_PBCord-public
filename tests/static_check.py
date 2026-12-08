@@ -68,7 +68,8 @@ assert 'FindCeilingTopZ(' in ceiling_service
 assert 'IsBelowUnderside(hi,c.BottomZ,tol)' in ceiling_service
 assert 'TouchesUnderside(lo,hi,c.BottomZ,tol)' in ceiling_service
 assert 'ClipToZRange(' in ceiling_service
-assert 'IntersectCeilingSolids(' in ceiling_service
+assert 'IntersectCeilingSolids(probe,c' in ceiling_service
+assert 'ClipToZRange(s,c.BottomZ-tol,c.TopZ+tol' in ceiling_service
 assert 'IsWithinAboveClearance(lo,c.TopZ,mx,tol)' in ceiling_service
 assert 'CeilingBoundingRectangle(' not in ceiling_service
 assert 'UseCeilingBoundingRectangle' not in ceiling_service
