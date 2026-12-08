@@ -278,7 +278,7 @@ namespace PBCord
                                            Func<Element, bool> matchesCategory,
                                            bool visibleOnly, AbViewVisibility vis, out int visibleLinkIds,
                                            long? fallbackCategoryId = null, string fallbackCategoryName = null,
-                                           Action<int, int> fallbackStats = null)
+                                           Action<int, int, int, int, int, int, int> collectionStats = null)
         {
             visibleLinkIds = -1;
             RevitLinkInstance inst = null;
@@ -311,32 +311,71 @@ namespace PBCord
 
             try
             {
-                // Revit's three-argument collector owns the authoritative visibility result,
-                // including the local Plan Region range for this exact link instance.
-                ICollection<Element> visibleElements;
+                // The host-view/link-instance collector supplies IDs in the linked model's
+                // identity space. Resolve those IDs only through this exact instance's
+                // GetLinkDocument(), never through a host document or a cached sibling link.
+                ICollection<ElementId> visibleIds;
                 using (var visibleCollector = new FilteredElementCollector(doc, view.Id, inst.Id))
-                    visibleElements = visibleCollector.WhereElementIsNotElementType().ToElements();
+                    visibleIds = visibleCollector.WhereElementIsNotElementType().ToElementIds();
 
-                visibleLinkIds = visibleElements.Count;
-                if (visibleElements.Count == 0) return new List<Element>();
+                visibleLinkIds = visibleIds.Count;
+                if (visibleIds.Count == 0) return new List<Element>();
 
-                var direct = visibleElements.Where(matchesCategory).ToList();
-                if (direct.Count > 0) return direct;
+                int resolvedIds = 0, unresolvedIds = 0;
+                var resolved = new List<Element>(visibleIds.Count);
+                foreach (ElementId id in visibleIds)
+                {
+                    Element element = sourceDoc.GetElement(id);
+                    if (element == null || element is ElementType)
+                    {
+                        unresolvedIds++;
+                        continue;
+                    }
+                    resolvedIds++;
+                    resolved.Add(element);
+                }
 
-                // Re-query the owning link document, then intersect category candidates with
-                // the view-visible set by UniqueId and same-document ElementId.
-                var visibleUniqueIds = new HashSet<string>(
-                    visibleElements.Select(e => e.UniqueId), StringComparer.Ordinal);
-                var visibleElementIds = new HashSet<long>(visibleElements.Select(e => e.Id.Value));
+                // Prefer Revit's native filter over the exact visible-ID set. This keeps
+                // the host view and its Plan Region visibility while evaluating category
+                // membership in the owning linked document.
+                ICollection<Element> nativeMatches = new List<Element>();
+                bool nativeSetFilterFailed = false;
+                try
+                {
+                    using (var linkedVisibleCollector = new FilteredElementCollector(sourceDoc, visibleIds))
+                        nativeMatches = linkedVisibleCollector.WherePasses(sourceFilter)
+                            .WhereElementIsNotElementType().ToElements();
+                }
+                catch (Autodesk.Revit.Exceptions.ArgumentException)
+                {
+                    // Some Revit builds may reject IDs from the link-view collector when
+                    // constructing a document-scoped subset collector; use the resolved
+                    // elements below and retain the failure as a numeric diagnostic.
+                    nativeSetFilterFailed = true;
+                }
 
-                ICollection<Element> candidates;
+                int directMatches = resolved.Count(matchesCategory);
+                int managedFilterMatches = 0;
+                ICollection<Element> managedMatches = new List<Element>();
+                if (nativeMatches.Count == 0)
+                {
+                    managedMatches = resolved.Where(e => sourceFilter.PassesFilter(e)).ToList();
+                    managedFilterMatches = managedMatches.Count;
+                    if (managedFilterMatches == 0 && directMatches > 0)
+                        managedMatches = resolved.Where(matchesCategory).ToList();
+                }
+
+                int documentCategoryCandidates;
                 using (var sourceCollector = new FilteredElementCollector(sourceDoc))
-                    candidates = sourceCollector.WherePasses(sourceFilter).WhereElementIsNotElementType().ToElements();
+                    documentCategoryCandidates = sourceCollector.WherePasses(sourceFilter)
+                        .WhereElementIsNotElementType().GetElementCount();
 
-                var matched = candidates.Where(e =>
-                    visibleUniqueIds.Contains(e.UniqueId) || visibleElementIds.Contains(e.Id.Value)).ToList();
-                fallbackStats?.Invoke(candidates.Count, matched.Count);
-                return matched;
+                collectionStats?.Invoke(resolvedIds, unresolvedIds, nativeMatches.Count,
+                    managedFilterMatches, directMatches, documentCategoryCandidates, nativeSetFilterFailed ? 1 : 0);
+
+                if (nativeMatches.Count > 0) return nativeMatches;
+                if (managedMatches.Count > 0) return managedMatches;
+                return new List<Element>();
             }
             catch (Exception ex)
             {
@@ -413,6 +452,9 @@ namespace PBCord
             int noSolid = 0, noFootprint = 0;
             int visibleLinkIdsTotal = -1, ceilingCategoryElements = 0;
             int categoryFallbackCandidates = 0, categoryFallbackVisibleMatches = 0;
+            int visibleIdsResolved = 0, visibleIdsUnresolved = 0;
+            int nativeVisibleCategoryMatches = 0, managedVisibleCategoryMatches = 0;
+            int directVisibleCategoryMatches = 0, nativeSetFilterFailures = 0;
             int afterWorkset = 0, afterSpatialFilters = 0, withSolidGeometry = 0;
             for (int k = 0; k < ceilSrc.Transforms.Count; k++)
             {
@@ -420,9 +462,16 @@ namespace PBCord
                 var inst = Inst(doc, ceilSrc, k);
                 var collected = Collect(doc, view, ceilSrc, k, catFilter, matchesCeilingCategory,
                     o.VisibleOnly, vis, out int visibleLinkIds, o.CeilingCategoryId, o.CeilingCategoryName,
-                    (candidates, matches) => {
+                    (resolved, unresolved, nativeMatches, filterMatches, directMatches, candidates, nativeFailed) => {
+                        visibleIdsResolved += resolved;
+                        visibleIdsUnresolved += unresolved;
+                        nativeVisibleCategoryMatches += nativeMatches;
+                        managedVisibleCategoryMatches += filterMatches;
+                        directVisibleCategoryMatches += directMatches;
                         categoryFallbackCandidates += candidates;
-                        categoryFallbackVisibleMatches += matches;
+                        categoryFallbackVisibleMatches += nativeMatches > 0 ? nativeMatches :
+                            (filterMatches > 0 ? filterMatches : directMatches);
+                        nativeSetFilterFailures += nativeFailed;
                     });
                 if (visibleLinkIds >= 0)
                 {
@@ -486,13 +535,23 @@ namespace PBCord
             if (visibleLinkIdsTotal >= 0)
             {
                 diagnostics?.Metric("ceiling_view_visible_ids", visibleLinkIdsTotal);
-                log.Add($"Видимость связи: элементов, возвращённых Revit для вида, — {visibleLinkIdsTotal}; совпадений выбранной категории — {ceilingCategoryElements}.");
+                log.Add($"Видимость связи: элементов, возвращённых Revit для вида, — {visibleLinkIdsTotal}; элементов, разрешённых через документ экземпляра связи, — {visibleIdsResolved}; не разрешено — {visibleIdsUnresolved}.");
+                log.Add($"Потолки в видимом наборе: нативный фильтр — {nativeVisibleCategoryMatches}; фильтр по элементам — {managedVisibleCategoryMatches}; совпадение ID/имени категории — {directVisibleCategoryMatches}; итог — {ceilingCategoryElements}.");
                 if (categoryFallbackCandidates > 0)
-                    log.Add($"Дополнительное сопоставление по документу связи: кандидатов категории — {categoryFallbackCandidates}; совпало с видимыми элементами — {categoryFallbackVisibleMatches}.");
+                    log.Add($"Всего кандидатов выбранной категории в документе связи — {categoryFallbackCandidates}; видимых совпадений — {categoryFallbackVisibleMatches}.");
+                if (nativeSetFilterFailures > 0)
+                    log.Add($"Revit не принял набор видимых ID для нативной фильтрации: {nativeSetFilterFailures}. Использовано сопоставление по элементам.");
             }
             diagnostics?.Metric("ceiling_category_elements", ceilingCategoryElements);
             diagnostics?.Metric("ceiling_category_fallback_candidates", categoryFallbackCandidates);
             diagnostics?.Metric("ceiling_category_fallback_visible_matches", categoryFallbackVisibleMatches);
+            diagnostics?.Metric("ceiling_visible_ids_resolved", visibleIdsResolved);
+            diagnostics?.Metric("ceiling_visible_ids_unresolved", visibleIdsUnresolved);
+            diagnostics?.Metric("ceiling_native_category_visible", nativeVisibleCategoryMatches);
+            diagnostics?.Metric("ceiling_managed_filter_visible", managedVisibleCategoryMatches);
+            diagnostics?.Metric("ceiling_direct_category_visible", directVisibleCategoryMatches);
+            diagnostics?.Metric("ceiling_native_set_filter_failures", nativeSetFilterFailures);
+            diagnostics?.Metric("ceiling_category_id", o.CeilingCategoryId);
             diagnostics?.Metric("ceiling_after_workset", afterWorkset);
             diagnostics?.Metric("ceiling_after_spatial_filters", afterSpatialFilters);
             diagnostics?.Metric("ceiling_solid_geometry", withSolidGeometry);
