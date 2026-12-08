@@ -147,7 +147,7 @@ namespace PBCord
         // ============================================================ геометрия и служебное
 
         static List<Solid> Solids(Element e, Transform tr, Action checkpoint = null, bool strict = false,
-                                  bool includeSurfaceGeometry = false, bool includeNonVisibleObjects = false)
+                                  bool includeSurfaceGeometry = false, bool includeNonVisibleObjects = false, Action<Exception> geometryError = null)
         {
             var list = new List<Solid>();
             void Walk(GeometryElement ge)
@@ -174,7 +174,7 @@ namespace PBCord
                 }));
             }
             catch (OperationCanceledException) { throw; }
-            catch when (!strict) { }
+            catch (Exception ex) when (!strict) { geometryError?.Invoke(ex); }
             return list;
         }
 
@@ -519,7 +519,7 @@ namespace PBCord
             int ceilingDocumentCandidates = 0, ceilingVisibleCandidates = 0;
             int ceilingHiddenCandidates = 0, ceilingPlanRegionCandidates = 0;
             int afterWorkset = 0, afterSpatialFilters = 0, withSolidGeometry = 0;
-            int volumeGeometryElements = 0, surfaceOnlyGeometryElements = 0;
+            int volumeGeometryElements = 0, surfaceOnlyGeometryElements = 0, ceilingGeometryErrors = 0;
             int horizontalFaceCount = 0, footprintFaceFailures = 0, footprintMaskCount = 0;
             for (int k = 0; k < ceilSrc.Transforms.Count; k++)
             {
@@ -563,7 +563,7 @@ namespace PBCord
                     // but zero volume. Keep those faces for footprint extraction; MEP/floor solids
                     // remain volume-only.
                     var sol = Solids(e, tr, () => pr.Report(0), strict: false,
-                        includeSurfaceGeometry: true, includeNonVisibleObjects: false);
+                        includeSurfaceGeometry: true, includeNonVisibleObjects: false, geometryError: _ => ceilingGeometryErrors++);
                     if (sol.Count == 0) { noSolid++; continue; }
                     withSolidGeometry++;
                     if(sol.Any(HasVolume))volumeGeometryElements++;
@@ -623,13 +623,14 @@ namespace PBCord
             diagnostics?.Metric("ceiling_solid_geometry", volumeGeometryElements);
             diagnostics?.Metric("ceiling_geometry_with_faces", withSolidGeometry);
             diagnostics?.Metric("ceiling_surface_only_elements", surfaceOnlyGeometryElements);
+            diagnostics?.Metric("ceiling_geometry_errors", ceilingGeometryErrors);
             diagnostics?.Metric("ceiling_horizontal_faces", horizontalFaceCount);
             diagnostics?.Metric("ceiling_footprint_masks", footprintMaskCount);
             diagnostics?.Metric("ceiling_footprint_failures", footprintFaceFailures);
             diagnostics?.Metric("ceiling_no_solid", noSolid);
             diagnostics?.Metric("ceiling_no_footprint", noFootprint);
             diagnostics?.Metric("ceiling_targets", res.Count);
-            log.Add($"Геометрия потолков: с гранями — {withSolidGeometry} (объёмная — {volumeGeometryElements}; поверхности без объёма — {surfaceOnlyGeometryElements}); без геометрии — {noSolid}; горизонтальных граней — {horizontalFaceCount}; проекций — {footprintMaskCount}; непригодных граней — {footprintFaceFailures}.");
+            log.Add($"Геометрия потолков: с гранями — {withSolidGeometry} (объёмная — {volumeGeometryElements}; поверхности без объёма — {surfaceOnlyGeometryElements}); без геометрии — {noSolid}; ошибок чтения геометрии — {ceilingGeometryErrors}; горизонтальных граней — {horizontalFaceCount}; проекций — {footprintMaskCount}; непригодных граней — {footprintFaceFailures}.");
 
             string catName = !string.IsNullOrWhiteSpace(o.CeilingCategoryName)
                 ? o.CeilingCategoryName
