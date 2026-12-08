@@ -48,3 +48,10 @@ assert 'FloorScopeRules.ShouldDisableOptionalExclusion' in floor_form
 assert 'FloorScopeRules.ResolveWorksetIndex' in floor_form
 assert 'RequiresFloorConfiguration(_cmbHeightFrom.SelectedIndex)' in floor_form
 print('PASS: AR floor exclusion is optional by default; stale floor selections cannot block the ceiling check.')
+assert 'includeSurfaceGeometry: true' in ceiling_service
+assert 'includeNonVisibleObjects: true' in ceiling_service
+assert 'CeilingGeometryRules.ShouldUseGeometryFallback' in ceiling_service
+assert 'ceilingFallbackBoundsMatches' in ceiling_service
+assert 'SolidsBox(sols)' in ceiling_service
+assert 'CeilingFootprints(sol, coverageMinZ, coverageMaxZ,' in ceiling_service
+print('PASS: ceiling surfaces without volume are retained; zero-result AABB queries trigger an actual-solid fallback.')
