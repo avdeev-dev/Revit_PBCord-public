@@ -31,4 +31,7 @@ assert 'new FilteredElementCollector(sourceDoc)' in ceiling_service
 assert 'vis.Visible(e, hb, inst, allowPlanRegionScope: true)' in ceiling_service
 assert 'PlanRegionScopeRules.IntersectsBox' in ceiling_service
 assert 'new FilteredElementCollector(doc, view.Id, inst.Id)' not in ceiling_service
-print('PASS: ceiling collection uses owning document Elements; local Plan Region scope is polygon-based; no link ElementId remapping.')
+assert 'Box coverageBox = SolidBox(coverage[0]);' in ceiling_service
+assert 'Coverage = coverage, B = coverageBox' in ceiling_service
+assert 'Coverage = coverage, B = hb' not in ceiling_service
+print('PASS: ceiling collection uses owning document Elements; local Plan Region scope is polygon-based; 0.7.8 footprint bounds restored for broad phase.')
