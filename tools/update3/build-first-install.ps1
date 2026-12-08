@@ -75,6 +75,8 @@ $zipTemp=Join-Path $outRoot "PBCord_${version}_Update3_FirstInstall_Revit${Revit
 Compress-Archive -Path (Join-Path $out '*') -DestinationPath $zipTemp -Force
 python tools/update3/verify_outer.py $zipTemp
 if($LASTEXITCODE -ne 0){throw 'Outer first-install package verification failed'}
+python tools/update3/test_installer.py $zipTemp 'PBCord' 'PBCord' 'PBCord.Bootstrap.dll' $RevitVersion
+if($LASTEXITCODE -ne 0){throw 'Windows first-install BAT acceptance failed'}
 $zip=Join-Path $out (Split-Path $zipTemp -Leaf)
 Copy-Item $zipTemp $zip
 Remove-Item $zipTemp -Force
