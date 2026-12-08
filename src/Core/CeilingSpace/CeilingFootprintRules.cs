@@ -46,8 +46,11 @@ namespace PBCord
         internal static bool ShouldKeepSolid(bool hasFaces, bool hasVolume, bool allowSurfaceGeometry) =>
             hasFaces && (hasVolume || allowSurfaceGeometry);
 
+        internal const int GeometryFallbackCandidateLimit = 5000;
+
         internal static bool ShouldUseGeometryFallback(int indexedCandidates, int candidatePoolCount) =>
-            indexedCandidates == 0 && candidatePoolCount > 0;
+            indexedCandidates == 0 && candidatePoolCount > 0 &&
+            candidatePoolCount <= GeometryFallbackCandidateLimit;
     }
 
     /// <summary>Safe defaults and migration policy for the optional AR floor scope.</summary>
