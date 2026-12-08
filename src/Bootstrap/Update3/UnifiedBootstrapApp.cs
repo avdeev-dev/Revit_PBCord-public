@@ -115,12 +115,13 @@ namespace PBCord.Bootstrap.Update3
             string versionRoot = Path.GetDirectoryName(Path.GetDirectoryName(loaderPath));
             string corePath = Path.Combine(versionRoot, Layout.CorePath.Replace('/', Path.DirectorySeparatorChar));
             string storedManifest = Path.Combine(versionRoot, Layout.AddinPath.Replace('/', Path.DirectorySeparatorChar));
-            if (!Read(storedManifest, 65536).SequenceEqual(Read(manifest, 65536))) return false;
+            if (!Read(storedManifest, 65536).SequenceEqual(Read(manifest, 65536)))
+                throw new InvalidDataException("Installed manifest differs from the package.");
             var loaderName = AssemblyName.GetAssemblyName(loaderPath);
             var coreName = AssemblyName.GetAssemblyName(corePath);
-            Version expected = ProductAssemblyVersion(id.Version);
-            return loaderName.Name == "PBCord.Loader" &&
-                coreName.Name == "PBCord" && coreName.Version == expected;
+            if (!UnifiedAssemblyIdentity.Matches(id, loaderName.Name, loaderName.Version, coreName.Name, coreName.Version))
+                throw new InvalidDataException("Loader/Core assembly identity mismatch.");
+            return true;
         }
 
         void InitializeSeed(string bootstrapHash)
