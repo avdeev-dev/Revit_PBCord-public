@@ -563,7 +563,7 @@ namespace PBCord
                     // but zero volume. Keep those faces for footprint extraction; MEP/floor solids
                     // remain volume-only.
                     var sol = Solids(e, tr, () => pr.Report(0), strict: false,
-                        includeSurfaceGeometry: true, includeNonVisibleObjects: true);
+                        includeSurfaceGeometry: true, includeNonVisibleObjects: false);
                     if (sol.Count == 0) { noSolid++; continue; }
                     withSolidGeometry++;
                     if(sol.Any(HasVolume))volumeGeometryElements++;
@@ -714,7 +714,7 @@ namespace PBCord
             int n = 0, below = 0, above = 0, cross = 0, noBody = 0, floorExcluded=0, floorTrimmed=0, roomSkipped=0, ceilingScopeSkipped=0;
             int ceilingBroadPhaseCandidates = 0, ceilingFootprintParts = 0;
             int ceilingFallbackTargets = 0, ceilingFallbackCandidates = 0;
-            int ceilingFallbackBoundsMatches = 0, ceilingFallbackBoundsRejected = 0;
+            int ceilingFallbackBoundsMatches = 0, ceilingFallbackBoundsRejected = 0, ceilingFallbackLimitSkipped = 0;
             foreach (var c in res)
             {
                 pr.Report(++n);
@@ -739,6 +739,8 @@ namespace PBCord
                 // for the actual transformed solids. If the normal index finds no candidates,
                 // inspect the already view-filtered pool using real solid bounds and exact masks.
                 bool geometryFallback = CeilingGeometryRules.ShouldUseGeometryFallback(ceilingCandidates.Count,candidatePool.Count);
+                if(!geometryFallback&&ceilingCandidates.Count==0&&candidatePool.Count>CeilingGeometryRules.GeometryFallbackCandidateLimit)
+                    ceilingFallbackLimitSkipped++;
                 if(geometryFallback)
                 {
                     ceilingFallbackTargets++;
@@ -843,8 +845,9 @@ namespace PBCord
             diagnostics?.Metric("ceiling_fallback_candidates",ceilingFallbackCandidates);
             diagnostics?.Metric("ceiling_fallback_bounds_matches",ceilingFallbackBoundsMatches);
             diagnostics?.Metric("ceiling_fallback_bounds_rejected",ceilingFallbackBoundsRejected);
+            diagnostics?.Metric("ceiling_fallback_limit_skipped",ceilingFallbackLimitSkipped);
             diagnostics?.Metric("ceiling_footprint_parts",ceilingFootprintParts);
-            log.Add($"Отбор по габаритам потолков: обычных кандидатов — {ceilingBroadPhaseCandidates}; резервная геометрическая проверка для потолков — {ceilingFallbackTargets}, просмотрено элементов — {ceilingFallbackCandidates}, геометрически пересекают габариты — {ceilingFallbackBoundsMatches}, не пересекают — {ceilingFallbackBoundsRejected}; частей после фактического контура — {ceilingFootprintParts}.");
+            log.Add($"Отбор по габаритам потолков: обычных кандидатов — {ceilingBroadPhaseCandidates}; резервная геометрическая проверка для потолков — {ceilingFallbackTargets}, просмотрено элементов — {ceilingFallbackCandidates}, геометрически пересекают габариты — {ceilingFallbackBoundsMatches}, не пересекают — {ceilingFallbackBoundsRejected}; пропущено из-за лимита кандидатов — {ceilingFallbackLimitSkipped}; частей после фактического контура — {ceilingFootprintParts}.");
             if(o.ExcludeFloorGeometry)log.Add($"Пол АР: полностью исключено {floorExcluded}, частично обрезано {floorTrimmed} элементов.");
             if(o.UseRoomFilter)log.Add($"Вне выбранных помещений пропущено сопоставлений: {roomSkipped}.");
             log.Add($"За фактическим контуром потолка пропущено сопоставлений: {ceilingScopeSkipped}.");
