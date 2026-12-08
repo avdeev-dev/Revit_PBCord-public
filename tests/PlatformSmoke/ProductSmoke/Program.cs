@@ -16,6 +16,12 @@ static class Program {
  }
  static void Main(){
   ViewStateTests.Run();
+  var localPlanRegion = new (double X, double Y)[] { (0,0), (10,0), (10,10), (0,10) };
+  Check(PlanRegionScopeRules.AllowsOutsideParentRange(true,true), "allow MEP outside parent range inside local Plan Region");
+  Check(!PlanRegionScopeRules.AllowsOutsideParentRange(false,true), "reject outside parent range when Plan Region scope is disabled");
+  Check(!PlanRegionScopeRules.AllowsOutsideParentRange(true,false), "reject outside parent range outside local Plan Region");
+  Check(PlanRegionScopeRules.IntersectsBox(localPlanRegion,2,2,4,4), "Plan Region polygon accepts overlapping MEP bounds");
+  Check(!PlanRegionScopeRules.IntersectsBox(localPlanRegion,12,12,14,14), "Plan Region polygon rejects unrelated MEP bounds");
   var contextDoc=new Document();
   var original=new ViewPlan{Document=contextDoc,Id=1};
   var contextUi=new Autodesk.Revit.UI.UIApplication{ActiveUIDocument=new Autodesk.Revit.UI.UIDocument{Document=contextDoc,ActiveView=original}};

@@ -45,6 +45,9 @@ namespace PBCord
     {
         const double Epsilon = 1e-9;
 
+        internal static bool AllowsOutsideParentRange(bool allowPlanRegionScope, bool intersectsPlanRegion) =>
+            allowPlanRegionScope && intersectsPlanRegion;
+
         static double Cross((double X, double Y) a, (double X, double Y) b, (double X, double Y) c) =>
             (b.X - a.X) * (c.Y - a.Y) - (b.Y - a.Y) * (c.X - a.X);
 

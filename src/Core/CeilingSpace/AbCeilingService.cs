@@ -266,8 +266,8 @@ namespace PBCord
                     return collector.WherePasses(filter).WhereElementIsNotElementType().ToElements();
             }
 
-            // Host MEP elements remain scoped by Revit's native view collector. For host
-            // ceilings, switch to document collection only when local Plan Regions must be
+            // Host MEP elements remain scoped by Revit's native view collector. Ceiling
+            // candidates switch to the owning document only when local Plan Regions must be
             // evaluated independently of the parent view Z range.
             if (src.IsHost && !(allowPlanRegionScope && vis.HasPlanRegions))
             {
@@ -292,7 +292,7 @@ namespace PBCord
         /// <summary>
         /// Visibility for linked elements using their owning document's real Element objects.
         /// Parent crop/view range, host-linked category/filter overrides and PBCord exclusions
-        /// are evaluated here. Ceiling candidates may additionally pass through an actual
+        /// are evaluated here. Ceiling and MEP candidates may additionally pass through an actual
         /// Plan Region boundary when its local range lies outside the parent Z range.
         /// </summary>
         class AbViewVisibility
@@ -433,7 +433,7 @@ namespace PBCord
             {
                 if (_region == null || !_region.IntersectsXY(bounds)) return false;
                 bool inParentRange = bounds.MaxZ >= _region.MinZ && bounds.MinZ <= _region.MaxZ;
-                return !inParentRange && InPlanRegion(bounds);
+                return !inParentRange && PlanRegionScopeRules.AllowsOutsideParentRange(true, InPlanRegion(bounds));
             }
 
             public bool Visible(Element element, Box hostBounds, RevitLinkInstance inst, bool allowPlanRegionScope)
@@ -442,7 +442,7 @@ namespace PBCord
                 {
                     if (!_region.IntersectsXY(hostBounds)) return false;
                     bool inParentRange = hostBounds.MaxZ >= _region.MinZ && hostBounds.MinZ <= _region.MaxZ;
-                    if (!inParentRange && !(allowPlanRegionScope && InPlanRegion(hostBounds))) return false;
+                    if (!inParentRange && !PlanRegionScopeRules.AllowsOutsideParentRange(allowPlanRegionScope, InPlanRegion(hostBounds))) return false;
                 }
 
                 try { if (element.IsHidden(_view)) return false; } catch { }
@@ -566,7 +566,10 @@ namespace PBCord
                     Box coverageBox = SolidBox(coverage[0]);
                     foreach (var mask in coverage.Skip(1))
                         coverageBox = Union(coverageBox, SolidBox(mask));
-                    res.Add(new AbCeil { Target = e, Solids = sol, Coverage = coverage, B = coverageBox, LevelZ = hb.MaxZ, BottomZ = lo, TopZ = hi });
+                    // Broad phase must be conservative: include both the original element AABB
+                    // and the modeled footprint bounds. Exact clipping still uses Coverage only.
+                    Box searchBounds = Union(hb, coverageBox);
+                    res.Add(new AbCeil { Target = e, Solids = sol, Coverage = coverage, B = searchBounds, LevelZ = hb.MaxZ, BottomZ = lo, TopZ = hi });
                 }
             }
 
@@ -618,7 +621,7 @@ namespace PBCord
             var filter = new ElementMulticategoryFilter(o.Categories);
             int candidateCount=0;
             var grid = new WFAS.Geometry.SpatialGrid2D<(Element e, AbSource src, Transform tr, Box hb, XYZ axis, string kind, (int source, int instance) slot)>(cell);
-            int hiddenCnt = 0, vertical = 0;
+            int hiddenCnt = 0, vertical = 0, mepPlanRegionCandidates = 0;
             foreach (var src in sources.Where(s => s.Use))
                 for (int k = 0; k < src.Transforms.Count; k++)
                 {
@@ -633,7 +636,8 @@ namespace PBCord
                         if (bb == null) continue;
                         var hb = Box.FromBoundingBox(bb, tr);
                         if (!OverlapXY(hb, hotB)) continue;
-                        if (o.VisibleOnly && !vis.Visible(e, hb, sInst, allowPlanRegionScope: false)) { hiddenCnt++; continue; }
+                        if (o.VisibleOnly && !vis.Visible(e, hb, sInst, allowPlanRegionScope: true)) { hiddenCnt++; continue; }
+                        if (o.VisibleOnly && vis.InLocalPlanRegionOutsideParentRange(hb)) mepPlanRegionCandidates++;
                         XYZ axis = Axis(e, tr);
                         if (o.SkipVertical && axis != null && Math.Abs(axis.Z) > sinMax) { vertical++; continue; }
                         string kind = src.Group.Length > 0 ? src.Group : src.Name;
@@ -645,12 +649,14 @@ namespace PBCord
             log.Add($"Элементов рядом с потолками: {candidateCount}" + (o.VisibleOnly ? " (только видимые на виде)." : ".") +
                     (hiddenCnt > 0 ? $" Не видны на виде (пропущено): {hiddenCnt}." : "") +
                     (vertical > 0 ? $" Вертикальных пропущено: {vertical}." : ""));
+            log.Add($"Инженерных элементов во фрагментах плана вне основного диапазона: {mepPlanRegionCandidates}.");
 
             log.Add($"Пространственный индекс: {grid.CellCount} ячеек, {grid.ReferenceCount} ссылок; отбор {geometryTimer.ElapsedMilliseconds} мс.");
             diagnostics?.Metric("grid_cells", grid.CellCount);
             diagnostics?.Metric("grid_references", grid.ReferenceCount);
             diagnostics?.Metric("candidate_count", candidateCount);
             diagnostics?.Metric("hidden_skipped", hiddenCnt);
+            diagnostics?.Metric("mep_plan_region_candidates", mepPlanRegionCandidates);
             diagnostics?.Metric("vertical_skipped", vertical);
             diagnostics?.Metric("index_ms", geometryTimer.ElapsedMilliseconds);
             diagnostics?.Metric("index_managed_bytes", GC.GetTotalMemory(false));
