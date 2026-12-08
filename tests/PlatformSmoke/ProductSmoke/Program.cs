@@ -22,6 +22,13 @@ static class Program {
   Check(!PlanRegionScopeRules.AllowsOutsideParentRange(true,false), "reject outside parent range outside local Plan Region");
   Check(PlanRegionScopeRules.IntersectsBox(localPlanRegion,2,2,4,4), "Plan Region polygon accepts overlapping MEP bounds");
   Check(!PlanRegionScopeRules.IntersectsBox(localPlanRegion,12,12,14,14), "Plan Region polygon rejects unrelated MEP bounds");
+  Check(CeilingGeometryRules.ShouldKeepSolid(true,true,false), "ceiling keeps volume solid");
+  Check(CeilingGeometryRules.ShouldKeepSolid(true,false,true), "ceiling keeps surface solid without volume");
+  Check(!CeilingGeometryRules.ShouldKeepSolid(false,false,true), "ceiling rejects geometry without faces");
+  Check(!CeilingGeometryRules.ShouldKeepSolid(true,false,false), "MEP/floor path remains volume-only");
+  Check(CeilingGeometryRules.ShouldUseGeometryFallback(0,611), "geometry fallback activates when index misses all candidates");
+  Check(!CeilingGeometryRules.ShouldUseGeometryFallback(1,611), "geometry fallback stays off when index found candidates");
+  Check(!CeilingGeometryRules.ShouldUseGeometryFallback(0,0), "geometry fallback stays off for an empty candidate pool");
   Check(FloorScopeRules.IsConfigured(true,true,true), "complete AR floor selection accepted");
   Check(!FloorScopeRules.IsConfigured(false,true,true), "missing AR floor model rejected as incomplete");
   Check(FloorScopeRules.RequiresFloorConfiguration(1), "floor elevation reference requires AR floor selection");
