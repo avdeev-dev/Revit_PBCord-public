@@ -4,30 +4,48 @@ Status: integration candidate only. Working branch: `dev/unified-development-2.0
 
 ## Source integration
 
-The branch now contains a merge of:
-- the reviewed PBCord 0.7.19 Alpha source at `faf3db3bed905ab4a82465355217c17e389932c5`, including the 0.7.16–0.7.19 ceiling fixes;
-- the previously selected unified-development source at `c2e644952660d8f17bd4fae1fcbce0578c11702b`, including the optional rectangular ceiling-scope work.
+The branch integrates:
+- reviewed PBCord 0.7.19 Alpha source at `faf3db3bed905ab4a82465355217c17e389932c5`, including ceiling fixes 0.7.16–0.7.19;
+- the previously selected unified-development source, with the rectangle-scope experiment now removed.
 
-The merge preserves the 0.7.19 linked-document collection, linked Element handles, category matching, host/linked MEP collection and Plan Region visibility behavior. It does not replace the source-document logic. The vendored WFAS source pin remains unchanged; no other WFAS repository is modified.
+Linked source-document collection, linked Element handles, category matching, host/linked MEP collection and Plan Region visibility behavior remain in place. The vendored WFAS source pin is unchanged; no other WFAS repository is modified.
 
-Candidate product version: **0.7.20**. Bootstrap 2.1.0 and Loader 0.7.5 remain unchanged.
+Candidate product version: **0.7.21**. Bootstrap 2.1.0 and Loader 0.7.5 remain unchanged.
 
 ## Ceiling-space behavior
 
-The following reviewed fixes are retained:
-- 0.7.16: restore the 0.7.8 footprint-derived broad-phase bounds while retaining exact clipping to actual horizontal face loops;
-- 0.7.17: include visible MEP elements in local Plan Regions without globally disabling parent view-range filtering;
-- 0.7.18: make AR floor subtraction optional by default and recover stale optional floor selections;
-- 0.7.19: retain face-bearing surface-only ceiling geometry and add a bounded actual-MEP-solid fallback when the AABB index finds no candidates.
+The 0.7.21 correction addresses two false-positive classes observed in live Revit:
 
-The additional rectangular scope is opt-in and defaults off. In the default mode, the actual ceiling face-loop contours remain the clipping masks. In rectangle mode, transformed Solid bounds define the XY rectangle; only when usable Solid bounds are unavailable does the code fall back to the transformed Revit element BoundingBox. MEP solids are still Boolean-clipped to the selected scope before classification, fills and labels. A bbox-only ceiling can participate in rectangle-mode checking, but no artificial ceiling fill is generated for it.
+1. **Plenum elements classified as crossing the ceiling.** The previous implementation used the full ceiling Solid Z envelope as the ceiling plane and classified an MEP part as crossing whenever its bounding range fell between those extrema. A family can contain unrelated geometry or vertical extents that are not the visible ceiling surface. The new implementation derives the underside from downward-facing horizontal faces; if a surface-only ceiling has no reliable face orientation, it falls back to the lowest horizontal face. The upper face is found separately from overlapping upward-facing planar faces. The element BoundingBox is not used as a substitute for either face.
+2. **Elements outside the modeled ceiling footprint.** The optional rectangular XY mode and BoundingBox fallback are removed. Only actual underside face loops generate coverage masks. The exact Boolean clip is applied before classification, fills and labels.
+
+MEP geometry is now divided vertically after the actual XY footprint clip:
+- below: only the portion below the underside plane;
+- crossing: the actual Boolean intersection with a volumetric ceiling, or a narrow 1 mm plane band for a surface-only ceiling / plane-touch fallback;
+- above: only when the explicit above-clearance option is enabled and the element is within the configured gap measured from the actual upper face.
+
+Elements that are merely inside a ceiling family's broad Z bounding envelope but do not physically intersect its volume are not classified as crossing. A long element crossing the ceiling no longer causes its entire above-ceiling portion to be filled as a crossing segment.
+
+## Retained reviewed fixes
+
+- 0.7.16: restore footprint-derived broad-phase bounds while retaining exact clipping to modeled ceiling contours.
+- 0.7.17: include visible MEP elements in local Plan Regions without globally disabling parent view-range filtering.
+- 0.7.18: make AR floor subtraction optional by default and recover stale optional floor selections.
+- 0.7.19: retain face-bearing surface-only ceiling geometry and add a bounded actual-MEP-solid fallback when the AABB index finds no candidates.
 
 ## Build and update validation
 
-`unified-candidate.yml` runs static checks and the DLL-only Update 2 candidate build for Revit 2024–2027. It also builds the Update 2.1 Folder-source transition package from a pinned, successful 0.7.19 baseline artifact for each Revit year. Bootstrap, Loader and addin are copied byte-for-byte from that pinned baseline.
+`unified-candidate.yml` runs static checks and the DLL-only Update 2 candidate build for Revit 2024–2027. It also builds Update 2.1 Folder-source transition packages from pinned successful 0.7.17, 0.7.19 and 0.7.20 baseline artifacts. Bootstrap, Loader and addin are copied byte-for-byte from the matching installed baseline.
 
-The Update 2.1 Folder-source path under `PBCord/Alpha` is retained only as a transition bridge for already installed 0.7.17 and 0.7.19 Alpha versions. Separate baseline files pin the exact successful per-year artifacts for each installed version; never install a package against a different seed version. These packages do not promote or publish the Alpha branch. The existing `alpha`, `stable` and `main` refs are not changed by this integration.
+Never install a transition package against a different seed version. These packages do not promote or publish Alpha or Stable.
 
 ## Acceptance status
 
-CI and product smoke tests are required for all four Revit targets. Live Revit acceptance is still pending. Test both the default actual-contour mode and the optional rectangle mode on the user's model, including Plan Regions at different elevations, bbox-only ceilings, room filters and floor exclusion. No Stable publication or main promotion is implied.
+CI and product smoke tests are required for all four Revit targets. Live Revit acceptance is still pending. Test:
+- a basic ceiling with a nonrectangular underside contour;
+- a family whose overall BoundingBox extends above/beyond its actual underside;
+- MEP fully in the plenum, below the ceiling, crossing the ceiling body, and outside the footprint;
+- the 20 mm above-clearance option both off and on;
+- surface-only ceilings, multiple/disjoint ceiling solids, linked/mirrored models, local Plan Regions at different elevations, selected-area mode, room filters and AR floor exclusion.
+
+No Stable publication or main promotion is implied.

@@ -11,3 +11,7 @@ The unified candidate uses the successful 0.7.19 Alpha Folder-source artifacts p
 
 ## Direct 0.7.17-to-0.7.20 compatibility package
 The unified candidate can generate a second Folder-source package directly from the pinned 0.7.17 Alpha seed. This avoids forcing a user on 0.7.17 through separate 0.7.18 and 0.7.19 installations. The baseline uses the successful 0.7.17 workflow run 48026324428 and exact artifact IDs/digests in `baseline-0.7.17.json`. The existing default baseline remains 0.7.19. Both routes preserve Bootstrap 2.1.0, Loader 0.7.5 and addin byte-for-byte; only the Core DLL changes. Select the package that matches the exact installed Alpha version.
+
+
+## Direct 0.7.20-to-0.7.21 compatibility package
+The unified candidate can generate a Folder-source package directly from the pinned successful 0.7.20 Update 2.1 Alpha seed. The exact commit, run, per-year artifact IDs and SHA-256 digests are recorded in `tools/update2/ceiling-folder/baseline-0.7.20.json`. This is a transition bridge for an already installed 0.7.20 Alpha updater, not a branch promotion or Stable release. Bootstrap 2.1.0, Loader 0.7.5 and addin are copied byte-for-byte; only the Core DLL changes. Select the package only when the installed seed is exactly 0.7.20.

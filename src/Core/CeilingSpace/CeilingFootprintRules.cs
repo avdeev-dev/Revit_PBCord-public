@@ -13,6 +13,31 @@ namespace PBCord
             !double.IsNaN(normalZ) && !double.IsInfinity(normalZ) &&
             Math.Abs(normalZ) >= HorizontalNormalZThreshold;
 
+        internal static bool IsUndersideFace(double normalZ) =>
+            !double.IsNaN(normalZ) && !double.IsInfinity(normalZ) &&
+            normalZ <= -HorizontalNormalZThreshold;
+
+        internal static bool IsTopFace(double normalZ) =>
+            !double.IsNaN(normalZ) && !double.IsInfinity(normalZ) &&
+            normalZ >= HorizontalNormalZThreshold;
+
+        internal static bool IsBelowUnderside(double elementMaxZ,double undersideZ,double tolerance) =>
+            !double.IsNaN(elementMaxZ) && !double.IsNaN(undersideZ) &&
+            !double.IsInfinity(elementMaxZ) && !double.IsInfinity(undersideZ) &&
+            elementMaxZ < undersideZ - Math.Max(0,tolerance);
+
+        internal static bool TouchesUnderside(double elementMinZ,double elementMaxZ,double undersideZ,double tolerance) =>
+            !double.IsNaN(elementMinZ) && !double.IsNaN(elementMaxZ) && !double.IsNaN(undersideZ) &&
+            !double.IsInfinity(elementMinZ) && !double.IsInfinity(elementMaxZ) && !double.IsInfinity(undersideZ) &&
+            elementMinZ <= undersideZ + Math.Max(0,tolerance) &&
+            elementMaxZ >= undersideZ - Math.Max(0,tolerance);
+
+        internal static bool IsWithinAboveClearance(double elementMinZ,double ceilingTopZ,double gap,double tolerance) =>
+            !double.IsNaN(elementMinZ) && !double.IsNaN(ceilingTopZ) &&
+            !double.IsInfinity(elementMinZ) && !double.IsInfinity(ceilingTopZ) &&
+            elementMinZ > ceilingTopZ + Math.Max(0,tolerance) &&
+            elementMinZ - ceilingTopZ <= Math.Max(0,gap);
+
         internal static bool IsValidRectangle(double minX,double minY,double maxX,double maxY)
         {
             const double minimumExtent=1e-9;

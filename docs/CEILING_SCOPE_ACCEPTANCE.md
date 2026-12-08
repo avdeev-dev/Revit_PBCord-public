@@ -82,3 +82,29 @@ The setting is persisted as `CeilRect`; profiles without this key keep the defau
 7. Compare runtime and memory on a representative model and inspect the actual clipped MEP solids, not only the number of broad-phase candidates.
 
 This is a source candidate on `dev/unified-development-2.0`, not a release. Four-year CI and practical Revit/model acceptance are required; no Alpha/Stable publication or main promotion is implied.
+
+
+## 0.7.21 — use the actual underside and clip only violating vertical portions
+
+The 0.7.20 rectangular XY mode is removed. It could intentionally include areas inside a ceiling element's rectangle but outside the modeled underside; that behavior does not match the accepted coordination rule. BoundingBox-only ceiling targets are no longer accepted.
+
+The footprint is generated only from downward-facing horizontal planar faces. If a surface-only ceiling has no reliable downward face orientation, the lowest horizontal face is used as the bounded fallback. The nearest overlapping upward-facing planar face is measured separately as the actual upper face; the whole element BoundingBox and unrelated vertical faces do not define the ceiling's Z range.
+
+After exact XY footprint clipping, MEP solids are split into vertical result portions:
+- below the underside: clip to the portion below the underside plane;
+- crossing: use the actual Boolean intersection with volumetric ceiling solids; for a surface-only ceiling or an underside-plane touch fallback, use a 1 mm band around that plane;
+- above: only if the explicit above-clearance option is enabled, and only the portion within the configured gap measured from the actual upper face.
+
+An element merely located inside the ceiling family's overall Z bounding envelope is not a crossing result unless its actual solid intersects the ceiling volume or touches the underside plane. A long pipe crossing the ceiling must not be filled in full above the ceiling.
+
+### Required live acceptance
+1. With the above-clearance option off, an MEP element wholly in the plenum between the actual ceiling upper face and slab is not highlighted.
+2. With the above-clearance option on and a 20 mm gap, only the portion within 20 mm above the actual upper face is highlighted; an element farther away is ignored.
+3. An MEP element wholly below the underside is highlighted only below the underside; an element crossing the underside produces separate below and crossing portions, not a full-length fill above the ceiling.
+4. An MEP element intersecting a volumetric ceiling body is classified as crossing only for the actual Boolean intersection portion.
+5. Elements outside the actual underside face loops, including areas where no ceiling is modeled, produce no fills or labels. Top-face overhangs and element BoundingBoxes do not widen the accepted footprint.
+6. Surface-only ceilings still work through the lowest-horizontal-face fallback; the crossing band is limited to 1 mm around that surface.
+7. Recheck nonrectangular contours, holes, multiple/disjoint solids, rotated/mirrored links, Plan Regions at different heights, area mode, rooms, floor exclusion, cancellation and repeated runs.
+8. Compare runtime and memory with 0.7.20 on the same representative model. Inspect actual clipped MEP solids, not only candidate counts.
+
+This remains a candidate on `dev/unified-development-2.0`. Revit 2024–2027 CI and product smoke tests do not replace this live acceptance. No Alpha/Stable publication.

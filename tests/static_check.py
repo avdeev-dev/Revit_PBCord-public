@@ -62,17 +62,22 @@ print('PASS: ceiling surfaces without volume are retained; zero-result AABB quer
 
 ceiling_form = (root/'src/Core/CeilingSpace/AbCeilingForm.cs').read_text(encoding='utf-8-sig')
 ceiling_rules = (root/'src/Core/CeilingSpace/CeilingFootprintRules.cs').read_text(encoding='utf-8-sig')
-assert 'UseCeilingBoundingRectangle' in ceiling_service
-assert 'CeilingBoundingRectangle(' in ceiling_service
-assert 'CeilingFootprintRules.IsValidRectangle' in ceiling_service
 assert 'CeilingFootprints(sol, coverageMinZ, coverageMaxZ,' in ceiling_service
-assert 'UseCeilingBoundingRectangle = _cbCeilingRect.Checked' in ceiling_form
-assert '_cbCeilingRect.Checked = S("CeilRect", "0") == "1"' in ceiling_form
-assert 'CeilRect\\t' in ceiling_form
-assert 'Checked = false' in ceiling_form
-assert 'IsValidRectangle' in ceiling_rules
-assert 'rectangleBounds=hb' in ceiling_service
-print('PASS: opt-in rectangular ceiling scope, actual-contour default, element-bounds fallback, and persistent setting.')
+assert 'CeilingFootprintRules.IsUndersideFace(f.FaceNormal.Z)' in ceiling_service
+assert 'FindCeilingTopZ(' in ceiling_service
+assert 'IntersectsCeilingSolids(' in ceiling_service
+assert 'IsBelowUnderside(hi,c.BottomZ,tol)' in ceiling_service
+assert 'TouchesUnderside(lo,hi,c.BottomZ,tol)' in ceiling_service
+assert 'ClipToZRange(' in ceiling_service
+assert 'IntersectCeilingSolids(' in ceiling_service
+assert 'IsWithinAboveClearance(lo,c.TopZ,mx,tol)' in ceiling_service
+assert 'CeilingBoundingRectangle(' not in ceiling_service
+assert 'UseCeilingBoundingRectangle' not in ceiling_service
+assert '_cbCeilingRect' not in ceiling_form
+assert 'CeilRect\\t' not in ceiling_form
+assert 'IsUndersideFace' in ceiling_rules
+assert 'IsTopFace' in ceiling_rules
+print('PASS: underside-only actual ceiling footprint, physical-solid crossing, and top-face clearance policy.')
 
 folder_builder_17 = (root/'tools/update2/ceiling-folder/build-from-0.7.17.ps1').read_text(encoding='utf-8-sig')
 folder_pack_17 = (root/'tools/update2/ceiling-folder/pack-from-0.7.17.py').read_text(encoding='utf-8-sig')
@@ -81,3 +86,11 @@ assert 'ceiling-folder-input-0.7.17' in folder_builder_17
 assert 'ceiling-folder-baseline-0.7.17' in folder_builder_17
 assert 'ceiling-folder-output-0.7.17' in folder_builder_17
 assert 'PBCord-Update21-Folder-0.7.17-Revit' in (root/'.github/workflows/unified-candidate.yml').read_text(encoding='utf-8-sig')
+
+folder_builder_20 = (root/'tools/update2/ceiling-folder/build-from-0.7.20.ps1').read_text(encoding='utf-8-sig')
+folder_pack_20 = (root/'tools/update2/ceiling-folder/pack-from-0.7.20.py').read_text(encoding='utf-8-sig')
+assert 'baseline-0.7.20.json' in folder_builder_20
+assert 'ceiling-folder-input-0.7.20' in folder_builder_20
+assert 'ceiling-folder-baseline-0.7.20' in folder_builder_20
+assert 'ceiling-folder-output-0.7.20' in folder_builder_20
+assert 'PBCord-Update21-Folder-0.7.20-Revit' in (root/'.github/workflows/unified-candidate.yml').read_text(encoding='utf-8-sig')
