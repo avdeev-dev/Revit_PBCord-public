@@ -10,7 +10,7 @@ The branch integrates:
 
 Linked source-document collection, linked Element handles, category matching, host/linked MEP collection and Plan Region visibility behavior remain in place. The vendored WFAS source pin is unchanged; no other WFAS repository is modified.
 
-Candidate product version: **0.7.23**. Bootstrap 2.1.0 and Loader 0.7.5 remain unchanged.
+Candidate product version: **0.7.24**. Bootstrap 2.1.0 and Loader 0.7.5 remain unchanged.
 
 ## Ceiling-space behavior
 
@@ -22,7 +22,7 @@ The 0.7.21 correction addresses two false-positive classes observed in live Revi
 MEP geometry is now divided vertically after the actual XY footprint clip:
 - below: only the portion below the underside plane;
 - crossing: the actual Boolean intersection with a volumetric ceiling, or a narrow 1 mm plane band for a surface-only ceiling / plane-touch fallback;
-- above: only when the explicit above-clearance option is enabled and the element is within the configured gap measured from the actual upper face.
+- above: only the actual element portion intersecting the user-configured vertical zone above the actual upper face; an element may also cross the ceiling or extend below it, but geometry outside this zone is not filled.
 
 Elements that are merely inside a ceiling family's broad Z bounding envelope but do not physically intersect its volume are not classified as crossing. A long element crossing the ceiling no longer causes its entire above-ceiling portion to be filled as a crossing segment.
 
@@ -45,7 +45,7 @@ CI and product smoke tests are required for all four Revit targets. Live Revit a
 - a basic ceiling with a nonrectangular underside contour;
 - a family whose overall BoundingBox extends above/beyond its actual underside;
 - MEP fully in the plenum, below the ceiling, crossing the ceiling body, and outside the footprint;
-- the 20 mm above-clearance option both off and on;
+- the user-configured above-ceiling gap disabled/zero, enabled at a small value (for example 20 mm), and enabled at a larger value;
 - surface-only ceilings, multiple/disjoint ceiling solids, linked/mirrored models, local Plan Regions at different elevations, selected-area mode, room filters and AR floor exclusion.
 
 No Stable publication or main promotion is implied.
@@ -71,3 +71,7 @@ The structural source is selected separately by linked model, category and works
 Result replacement discovers PBCord-owned FilledRegions by their dedicated type prefix in the current view in addition to stored Extensible Storage IDs. If a valid check finds no ceiling targets, the existing delete-old option is honored and stale results are cleared. Room-filter mode and an explicitly disabled deletion option continue to preserve existing results. Area mode retains results outside the selected rectangle.
 
 Static and product-smoke regression tests cover distance direction and cleanup selection. CI and live Revit acceptance are still required; no Stable promotion is implied.
+
+## 0.7.24 — user-configured above-ceiling clearance interval
+
+The above-ceiling value defines a real control zone above each patch's actual top face; it is not a fixed tolerance. Classification detects any intersection between an MEP solid and that zone, including the upper part of an element that also crosses the ceiling. Only the portion inside the configured zone is filled. A fully above-ceiling element outside the configured gap is ignored. Below-ceiling and physical crossing classifications continue to use the actual underside plane, ceiling solid, and modeled footprint. The independent text-note gap metric is unchanged.

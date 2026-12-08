@@ -99,7 +99,7 @@ An element merely located inside the ceiling family's overall Z bounding envelop
 
 ### Required live acceptance
 1. With the above-clearance option off, an MEP element wholly in the plenum between the actual ceiling upper face and slab is not highlighted.
-2. With the above-clearance option on and a 20 mm gap, only the portion within 20 mm above the actual upper face is highlighted; an element farther away is ignored.
+2. With the above-clearance option on, the user-configured value defines the zone above the actual upper face (test 0 mm, 20 mm and a larger value); only the actual element portion inside that zone is highlighted, and an element wholly beyond it is ignored.
 3. An MEP element wholly below the underside is highlighted only below the underside; an element crossing the underside produces separate below and crossing portions, not a full-length fill above the ceiling.
 4. An MEP element intersecting a volumetric ceiling body is classified as crossing only for the actual Boolean intersection portion.
 5. Elements outside the actual underside face loops, including areas where no ceiling is modeled, produce no fills or labels. Top-face overhangs and element BoundingBoxes do not widen the accepted footprint.
@@ -119,3 +119,14 @@ This remains a candidate on `dev/unified-development-2.0`. Revit 2024–2027 CI 
 - Old-result cleanup combines stored IDs with view-owned PBCord FilledRegions found by the dedicated PBCord_Запотол_ type prefix. The cleanup option also applies when no ceiling targets are found. In area mode results outside the rectangle are retained; room-filter mode and the explicit keep-old setting preserve previous results.
 - Required live Revit acceptance: AR floor with stepped elevations; several KR slabs at different elevations; transformed/mirrored links; no AR floor, no KR slab and no ceiling at the label point; repeat checks with old tracked and untracked fills; selected-area cleanup; room-filter preservation; user-created fills with unrelated types.
 - Automated checks do not replace Revit 2024–2027 compilation and live model acceptance. No Stable promotion.
+
+## 0.7.24 — classify actual overlap with the user-configured above-ceiling zone
+
+- The above-ceiling control is a user-defined vertical clearance zone measured upward from the actual local top face of each ceiling patch. It is not a fixed 20 mm tolerance and is not reset during profile migration.
+- Classification checks interval overlap between the actual clipped MEP solid and the configured zone. It no longer requires the element's entire lower boundary to be above the ceiling top. Therefore, a pipe/duct that crosses the ceiling and continues into the configured upper zone gets a separate fill for only the portion inside that zone.
+- Elements wholly above the ceiling are highlighted only when their actual geometry enters the configured zone. Elements above that zone remain unmarked.
+- Physical ceiling intersections remain restricted to the actual Boolean intersection with the ceiling solid (or the existing 1 mm surface-only contact band). The below-ceiling portion remains clipped to the actual underside plane and modeled ceiling footprint.
+- Areas outside modeled ceiling footprints remain out of scope. The independent ceiling-gap text metric continues to measure from the element bottom to the actual upper face.
+- ProductSmoke regression cases cover fully-above elements inside/outside the configured zone, a crossing element that extends into the zone, zero gap, and non-finite settings.
+
+CI build and pure regression tests are required for Revit 2024–2027. These checks do not replace live Revit acceptance on the same model that exposed the false positives. No Stable promotion.

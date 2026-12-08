@@ -68,6 +68,19 @@ static class ViewStateTests {
   var ceilingGap=CeilingLabelRules.SignedCeilingGap(2.8,2.9);
   Check(ceilingGap.HasValue&&Math.Abs(ceilingGap.Value-0.1)<1e-9,"ceiling gap is element bottom minus ceiling top");
   Check(Math.Abs(CeilingLabelRules.SignedCeilingGap(2.8,2.5).Value+0.3)<1e-9,"ceiling offset remains signed below the top face");
+  double top=3.0,gap=0.2,tol=0.001;
+  Check(CeilingFootprintRules.IntersectsAboveClearance(3.05,3.10,top,gap,tol),
+        "fully above-ceiling element inside user-configured gap is included");
+  Check(!CeilingFootprintRules.IntersectsAboveClearance(3.25,3.30,top,gap,tol),
+        "fully above-ceiling element outside user-configured gap is excluded");
+  Check(CeilingFootprintRules.IntersectsAboveClearance(2.80,3.10,top,gap,tol),
+        "element crossing ceiling and extending into configured gap includes its upper portion");
+  Check(!CeilingFootprintRules.IntersectsAboveClearance(2.80,2.999,top,gap,tol),
+        "element that does not reach the upper clearance zone is excluded from it");
+  Check(!CeilingFootprintRules.IntersectsAboveClearance(3.01,3.10,top,0,tol),
+        "zero user gap disables above-ceiling fill");
+  Check(!CeilingFootprintRules.IntersectsAboveClearance(3.01,3.10,top,double.NaN,tol),
+        "non-finite user gap is rejected");
   var linkedCategoryIds=new HashSet<long>{-2001001L,12345L};
   Check(CeilingFootprintRules.MatchesCategory(-2001001L,linkedCategoryIds)&&
         CeilingFootprintRules.MatchesCategory(12345L,linkedCategoryIds)&&

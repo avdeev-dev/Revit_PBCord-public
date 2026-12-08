@@ -862,6 +862,9 @@ namespace PBCord
             double tol = U.Mm(1);
             double gapMax = U.Mm(Math.Max(0, o.GapMm));
             double mx = gapMax;
+            log.Add(o.ShowAbove
+                ? $"Зона контроля над потолком: {Math.Max(0,o.GapMm):0.##} мм вверх от фактической верхней грани каждого участка."
+                : "Зона контроля над потолком отключена.");
             var solCache = new Dictionary<(ElementId, (int, int)), List<Solid>>();
             long cacheHits=0, cacheMisses=0, cacheRefs=0;
             pr.Phase("Проверка зазоров у потолков…", res.Count);
@@ -1017,7 +1020,7 @@ namespace PBCord
                                 cross++;
                             }
 
-                            if(o.ShowAbove&&lo>patch.TopZ+tol&&CeilingFootprintRules.IsWithinAboveClearance(lo,patch.TopZ,mx,tol))
+                            if(o.ShowAbove&&CeilingFootprintRules.IntersectsAboveClearance(lo,hi,patch.TopZ,mx,tol))
                             {
                                 var aboveParts=ClipToZRange(s,patch.TopZ+tol,patch.TopZ+mx,()=>pr.Report(n),onVerticalClipFailure);
                                 foreach(var part in aboveParts)

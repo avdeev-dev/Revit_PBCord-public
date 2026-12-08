@@ -72,7 +72,9 @@ assert 'patch.BottomZ' in ceiling_service and 'patch.TopZ' in ceiling_service
 assert 'ClipToCeilingFootprint(scoped,patch' in ceiling_service
 assert 'IntersectCeilingSolids(probe,patch' in ceiling_service
 assert 'ClipToZRange(s,patch.BottomZ-tol,patch.TopZ+tol' in ceiling_service
-assert 'IsWithinAboveClearance(lo,patch.TopZ,mx,tol)' in ceiling_service
+assert 'CeilingFootprintRules.IntersectsAboveClearance(lo,hi,patch.TopZ,mx,tol)' in ceiling_service
+assert 'IsWithinAboveClearance(' not in ceiling_service
+assert 'IntersectsAboveClearance' in ceiling_rules
 assert 'BooleanOperationsUtils.CutWithHalfSpace' in ceiling_service
 assert 'ceilingVerticalClipFailures' in ceiling_service
 assert 'ceilingFootprintClipFailures' in ceiling_service

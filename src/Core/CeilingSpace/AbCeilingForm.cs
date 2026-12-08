@@ -104,12 +104,12 @@ namespace PBCord
             // --- 2. что отмечать
             var g2 = Group("2. Что отмечать", 656, 6, 336, 150);
             _cbBelow = new SettingsToggle { Text = "Элементы под потолком", Left = 10, Top = 22, Width = 316, Checked = true };
-            _cbAbove = new SettingsToggle { Text = "Минимальный зазор над потолком, мм:", Left = 10, Top = 48, Width = 240 };
+            _cbAbove = new SettingsToggle { Text = "Зазор над потолком, мм:", Left = 10, Top = 48, Width = 240 };
             _nGap = new WFAS.UI.NumericSetting { Minimum = 0, Maximum = 2000, Increment = 10, Value = 50 };
             var _nGapSlot = new SettingsPanel { Left=10, Top=56, Width=72, Tag=_nGap };
             g2.Controls.AddRange(new SettingsNode[] { _cbBelow, _cbAbove, _nGapSlot });
-            _nGap.Hint = "Элемент проходит над потолком: от верхней грани потолка до низа элемента. " +
-                                           "0 — только элементы, которые потолок задевают.";
+            _nGap.Hint = "Высота зоны контроля вверх от верхней грани потолка. Подсвечивается только фактическая часть элемента, попавшая в эту зону. " +
+                                           "0 — верхняя зона отключена; проверяются пересечения с потолком и части ниже его нижней грани.";
             _nGap.Enabled = false;
             _cbAbove.CheckedChanged += (o, e) => _nGap.Enabled = _cbAbove.Checked;
             g2.Controls.Add(new SettingsLabel

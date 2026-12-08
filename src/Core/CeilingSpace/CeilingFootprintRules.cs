@@ -35,11 +35,20 @@ namespace PBCord
             elementMinZ <= undersideZ + Math.Max(0,tolerance) &&
             elementMaxZ >= undersideZ - Math.Max(0,tolerance);
 
-        internal static bool IsWithinAboveClearance(double elementMinZ,double ceilingTopZ,double gap,double tolerance) =>
-            !double.IsNaN(elementMinZ) && !double.IsNaN(ceilingTopZ) &&
-            !double.IsInfinity(elementMinZ) && !double.IsInfinity(ceilingTopZ) &&
-            elementMinZ > ceilingTopZ + Math.Max(0,tolerance) &&
-            elementMinZ - ceilingTopZ <= Math.Max(0,gap);
+        /// <summary>
+        /// True when any positive-volume portion of an element enters the user-configured zone
+        /// above the actual ceiling top face. The element may also cross the ceiling or extend below it.
+        /// </summary>
+        internal static bool IntersectsAboveClearance(double elementMinZ,double elementMaxZ,double ceilingTopZ,double gap,double tolerance)
+        {
+            if(double.IsNaN(elementMinZ)||double.IsNaN(elementMaxZ)||double.IsNaN(ceilingTopZ)||double.IsNaN(gap)||double.IsNaN(tolerance)||
+               double.IsInfinity(elementMinZ)||double.IsInfinity(elementMaxZ)||double.IsInfinity(ceilingTopZ)||double.IsInfinity(gap)||double.IsInfinity(tolerance)||
+               elementMinZ>elementMaxZ)return false;
+            double zoneMin=ceilingTopZ+Math.Max(0,tolerance);
+            double zoneMax=ceilingTopZ+Math.Max(0,gap);
+            return !double.IsNaN(zoneMin)&&!double.IsNaN(zoneMax)&&!double.IsInfinity(zoneMin)&&!double.IsInfinity(zoneMax)&&
+                   zoneMax>zoneMin+1e-9&&elementMaxZ>zoneMin&&elementMinZ<zoneMax;
+        }
 
         internal static bool IsValidRectangle(double minX,double minY,double maxX,double maxY)
         {
