@@ -7,20 +7,20 @@
   "loaderVersion": "0.7.5",
   "artifacts": {
     "2024": {
-      "id": 16148339786,
-      "digest": "sha256:84d0dd432f6030fa1f3e92694ddd95ec93eafc609a0ec534cbef8a6b8202c15c"
+      "id": 16149937225,
+      "digest": "sha256:5518fa343be7a66feb433a659c7cb2c4b26b66067ba63fa0ac96b35b86d6f11c"
     },
     "2025": {
-      "id": 16150110942,
-      "digest": "sha256:0f42e308ef1c917aefe9d04ee980b3cf4610dd161792ac6b78601f6a45812b74"
+      "id": 16149559469,
+      "digest": "sha256:139fe8e7b71502206495f621189cbc6cfa0801834fe73620ca64a5a4a574251b"
     },
     "2026": {
-      "id": 16150300930,
-      "digest": "sha256:325cf367c4524265d15b8f349ee968b39188de44263ecaef7886daf5845a6645"
+      "id": 16149817825,
+      "digest": "sha256:54f05ccd5baae7a65010ea5f01740ac74da2cf40a53c39b564dd4b8a8fb5e929"
     },
     "2027": {
-      "id": 16150485262,
-      "digest": "sha256:cececd83e6ecb67c6c19352681010bd94bbcbdc932f203012ebcd06394d0199c"
+      "id": 16149882704,
+      "digest": "sha256:9e3cf88de8de8fac6aea6a3e49f44beec78e92cc462d3e18d89adbce5ad4f983"
     }
   }
 }
