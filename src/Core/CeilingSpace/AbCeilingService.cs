@@ -764,7 +764,7 @@ namespace PBCord
                     if(!solCache.TryGetValue(key,out var sols))
                     {
                         cacheMisses++;
-                        sols=Solids(cand.e,cand.tr,()=>pr.Report(n),o.ExcludeFloorGeometry||o.UseRoomFilter);
+                        sols=Solids(cand.e,cand.tr,()=>pr.Report(n),strict:!geometryFallback&&(o.ExcludeFloorGeometry||o.UseRoomFilter));
                         if(sols.Count==0)noBody++;
                         else if(o.ExcludeFloorGeometry)
                         {
