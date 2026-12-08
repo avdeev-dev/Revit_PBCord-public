@@ -35,7 +35,7 @@ assert 'Box coverageBox = SolidBox(coverage[0]);' in ceiling_service
 assert 'Box searchBounds = Union(hb, coverageBox);' in ceiling_service
 assert 'Coverage = coverage, B = searchBounds' in ceiling_service
 assert 'Coverage = coverage, B = hb' not in ceiling_service
-assert 'Collect(doc, view, src, k, filter, o.VisibleOnly, vis, allowPlanRegionScope: true)' in ceiling_service
+assert 'Collect(doc, view, src, k, filter, o.VisibleOnly, vis, allowPlanRegionScope: false)' in ceiling_service
 assert 'vis.Visible(e, hb, sInst, allowPlanRegionScope: true)' in ceiling_service
 assert 'mepPlanRegionCandidates' in ceiling_service
 rules=(root/'src/Core/CeilingSpace/CeilingFootprintRules.cs').read_text(encoding='utf-8-sig')
