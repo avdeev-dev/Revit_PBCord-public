@@ -266,9 +266,9 @@ namespace PBCord
                     return collector.WherePasses(filter).WhereElementIsNotElementType().ToElements();
             }
 
-            // Host elements normally use Revit's native view collector. When local Plan Regions
-            // must be evaluated independently of the parent Z range, collect from the owning
-            // document and apply the explicit host-view/Plan Region visibility policy below.
+            // Host MEP elements remain scoped by Revit's native view collector. Ceiling
+            // candidates switch to the owning document only when local Plan Regions must be
+            // evaluated independently of the parent view Z range.
             if (src.IsHost && !(allowPlanRegionScope && vis.HasPlanRegions))
             {
                 using (var collector = new FilteredElementCollector(doc, view.Id))
@@ -627,7 +627,7 @@ namespace PBCord
                 {
                     var tr = src.Transforms[k];
                     var sInst = Inst(doc, src, k);
-                    foreach (Element e in Collect(doc, view, src, k, filter, o.VisibleOnly, vis, allowPlanRegionScope: true))
+                    foreach (Element e in Collect(doc, view, src, k, filter, o.VisibleOnly, vis, allowPlanRegionScope: false))
                     {
                     pr.Report(0);
                         if (Excluded(e)) continue;
