@@ -35,3 +35,18 @@ A view with zero analyzable ceiling targets no longer enters the draw/delete pat
 
 ## 0.7.11 — retain link-view Element handles during category matching
 The 0.7.10 diagnostic showed that Revit returned 957 visible elements for the selected link instance, but the subsequent ID-based re-resolution produced zero elements of the selected ceiling category. The visible-link collector now materializes its linked-document Element handles directly with `ToElements()`; PBCord no longer converts those results to IDs and looks them up again through the source Document. For visible linked sources, category matching is performed against each returned element's `Category.Id.Value` in managed code. Host-view and full-document collectors retain their existing native category filters. The same path is used for ceiling and MEP source categories, including signed built-in category IDs. The 0.7.8 modeled-footprint clipping and 0.7.9 Plan Region visibility behavior remain in place. Pure regression checks cover signed/custom category IDs and null categories. Live Revit acceptance is still required; no Stable publication.
+
+
+## Unified development 2.0 — optional rectangular ceiling scope
+The owner-selected 0.7.11 source baseline remains the basis; the linked-element collection and source-document logic are not replaced. The ceiling-space dialog now offers an opt-in checkbox, **«Проверять по прямоугольным габаритам потолка»**. It is off by default, preserving the actual horizontal face-loop clipping behavior and preventing unexpected results outside the modeled ceiling contour. When enabled, the check builds one axis-aligned XY rectangle per ceiling element: transformed Solid bounds are preferred; if no usable volumetric Solid exists, the transformed Revit element bounding box is used. That makes rectangle mode capable of checking ceiling-category elements without usable Solid geometry, provided Revit supplies a valid element bounding box. The rectangle is extruded through the same vertical analysis range and is used as the clipping scope for MEP parts, room filtering and candidate selection. The ceiling's own fill remains based on available actual Solid geometry; a bbox-only ceiling is not painted as a fabricated solid. New diagnostics report the selected mode, rectangle masks, element-bounds fallbacks, bbox-only targets, invalid/missing bounds and rectangle construction failures.
+
+### Required live acceptance
+1. Default/off: a nonrectangular ceiling continues to clip MEP parts, labels and fills to its actual horizontal face contour; no results outside the contour.
+2. On: a pipe inside the ceiling element's rectangular bounds but outside its actual contour is found and highlighted; a pipe outside the rectangle is not found.
+3. No-volume/no-Solid ceiling with a valid Revit element bounding box: rectangle mode still creates a scope and checks MEP elements; diagnostics count the bbox-only target. No fabricated ceiling fill is drawn.
+4. Multiple/disjoint solids, rotated or mirrored linked instances, Plan Regions at different elevations, selected area mode, floor exclusion and room filtering preserve their existing constraints.
+5. Toggle survives dialog reopen; old profiles without CeilRect keep the default actual-contour mode.
+6. Degenerate, non-finite or missing rectangle bounds are rejected and counted; invalid geometry does not abort unrelated ceiling checks.
+7. Compare runtime and memory on a representative model; inspect both the selected scope and the exact clipped MEP solids before accepting results.
+
+This is a source candidate on dev/unified-development-2.0, not a release. Four-year CI and practical Revit/model acceptance are required; no main promotion or Stable publication is implied.

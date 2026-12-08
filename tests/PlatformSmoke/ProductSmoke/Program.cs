@@ -16,6 +16,11 @@ static class Program {
  }
  static void Main(){
   ViewStateTests.Run();
+  Check(CeilingFootprintRules.IsValidRectangle(0,0,10,5), "accept valid ceiling rectangle bounds");
+  Check(!CeilingFootprintRules.IsValidRectangle(0,0,0,5), "reject zero-width ceiling rectangle");
+  Check(!CeilingFootprintRules.IsValidRectangle(0,0,10,0), "reject zero-height ceiling rectangle");
+  Check(!CeilingFootprintRules.IsValidRectangle(double.NaN,0,10,5), "reject NaN ceiling rectangle bound");
+  Check(!CeilingFootprintRules.IsValidRectangle(0,0,double.PositiveInfinity,5), "reject infinite ceiling rectangle bound");
   var contextDoc=new Document();
   var original=new ViewPlan{Document=contextDoc,Id=1};
   var contextUi=new Autodesk.Revit.UI.UIApplication{ActiveUIDocument=new Autodesk.Revit.UI.UIDocument{Document=contextDoc,ActiveView=original}};

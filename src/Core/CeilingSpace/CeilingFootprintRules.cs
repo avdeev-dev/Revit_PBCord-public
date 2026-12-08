@@ -12,6 +12,16 @@ namespace PBCord
             !double.IsNaN(normalZ) && !double.IsInfinity(normalZ) &&
             Math.Abs(normalZ) >= HorizontalNormalZThreshold;
 
+        internal static bool IsValidRectangle(double minX,double minY,double maxX,double maxY)
+        {
+            const double minimumExtent=1e-9;
+            if(double.IsNaN(minX)||double.IsNaN(minY)||double.IsNaN(maxX)||double.IsNaN(maxY)||
+               double.IsInfinity(minX)||double.IsInfinity(minY)||double.IsInfinity(maxX)||double.IsInfinity(maxY))
+                return false;
+            double width=maxX-minX,height=maxY-minY;
+            return !double.IsInfinity(width)&&!double.IsInfinity(height)&&width>minimumExtent&&height>minimumExtent;
+        }
+
         internal static bool ShouldAnalyze(bool hasSolidGeometry,int footprintCount) =>
             hasSolidGeometry && footprintCount > 0;
 

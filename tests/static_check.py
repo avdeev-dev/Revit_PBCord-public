@@ -25,3 +25,16 @@ assert 'new LowHeightEditCommand().Execute' not in (root/'src/Core/LowHeight/Low
 assert len(list((root/'src/Loader/Icons').glob('PB_*.png')))==28
 ET.parse(root/'src/Loader/PBCord.Loader.csproj')
 print('PASS: workspace wiring, separate edit panel, 28 icon files, loader XML.')
+
+ceiling_service = (root/'src/Core/CeilingSpace/AbCeilingService.cs').read_text(encoding='utf-8-sig')
+ceiling_form = (root/'src/Core/CeilingSpace/AbCeilingForm.cs').read_text(encoding='utf-8-sig')
+ceiling_rules = (root/'src/Core/CeilingSpace/CeilingFootprintRules.cs').read_text(encoding='utf-8-sig')
+assert 'UseCeilingBoundingRectangle' in ceiling_service
+assert 'CeilingBoundingRectangle(' in ceiling_service
+assert 'CeilingFootprintRules.IsValidRectangle' in ceiling_service
+assert 'CeilRect' in ceiling_form
+assert 'S("CeilRect", "0") == "1"' in ceiling_form
+assert 'UseCeilingBoundingRectangle = _cbCeilingRect.Checked' in ceiling_form
+assert 'Checked = false' in ceiling_form
+assert 'IsValidRectangle' in ceiling_rules
+print('PASS: optional rectangular ceiling scope, legacy default, and settings persistence.')

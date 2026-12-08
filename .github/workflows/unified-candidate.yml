@@ -25,6 +25,9 @@ jobs:
           dotnet-version: |
             8.0.x
             10.0.x
+      - name: Run static source checks
+        shell: pwsh
+        run: python -X utf8 tests/static_check.py
       - name: Build and verify DLL-only candidate packages
         shell: pwsh
         run: ./tools/update2/build.ps1 -RevitVersion '${{ matrix.revit }}'
