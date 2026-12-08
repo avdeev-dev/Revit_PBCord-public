@@ -31,10 +31,10 @@ assert 'new FilteredElementCollector(sourceDoc)' in ceiling_service
 assert 'vis.Visible(e, hb, inst, allowPlanRegionScope: true)' in ceiling_service
 assert 'PlanRegionScopeRules.IntersectsBox' in ceiling_service
 assert 'new FilteredElementCollector(doc, view.Id, inst.Id)' not in ceiling_service
-assert 'Box coverageBox = SolidBox(coverage[0]);' in ceiling_service
+assert 'Box coverageBox = SolidBox(patches[0].Coverage);' in ceiling_service
 assert 'Box searchBounds = Union(hb, coverageBox);' in ceiling_service
-assert 'Coverage = coverage, B = searchBounds' in ceiling_service
-assert 'Coverage = coverage, B = hb' not in ceiling_service
+assert 'Patches = patches, B = searchBounds' in ceiling_service
+assert 'Patches = patches, B = hb' not in ceiling_service
 assert 'Collect(doc, view, src, k, filter, o.VisibleOnly, vis, allowPlanRegionScope: false)' in ceiling_service
 assert 'vis.Visible(e, hb, sInst, allowPlanRegionScope: true)' in ceiling_service
 assert 'mepPlanRegionCandidates' in ceiling_service
@@ -105,6 +105,6 @@ assert 'PBCord-Update21-Folder-0.7.20-Revit' in (root/'.github/workflows/unified
 baseline_19 = (root/'tools/update2/ceiling-folder/baseline.json').read_text(encoding='utf-8-sig')
 baseline_17 = (root/'tools/update2/ceiling-folder/baseline-0.7.17.json').read_text(encoding='utf-8-sig')
 baseline_20 = (root/'tools/update2/ceiling-folder/baseline-0.7.20.json').read_text(encoding='utf-8-sig')
-assert '"next": "0.7.21"' in baseline_19
-assert '"next": "0.7.21"' in baseline_17
-assert '"next": "0.7.21"' in baseline_20
+assert '"next": "0.7.22"' in baseline_19
+assert '"next": "0.7.22"' in baseline_17
+assert '"next": "0.7.22"' in baseline_20
