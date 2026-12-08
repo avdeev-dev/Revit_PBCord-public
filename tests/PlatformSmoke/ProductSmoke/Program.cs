@@ -17,6 +17,7 @@ static class Program {
  static void Main(){
   ViewStateTests.Run();
   Check(CeilingFootprintRules.IsValidRectangle(0,0,10,5), "accept valid ceiling rectangle bounds");
+  Check(CeilingFootprintRules.ShouldAnalyze(true,1), "accept rectangle scope without a volumetric ceiling solid");
   Check(!CeilingFootprintRules.IsValidRectangle(0,0,0,5), "reject zero-width ceiling rectangle");
   Check(!CeilingFootprintRules.IsValidRectangle(0,0,10,0), "reject zero-height ceiling rectangle");
   Check(!CeilingFootprintRules.IsValidRectangle(double.NaN,0,10,5), "reject NaN ceiling rectangle bound");

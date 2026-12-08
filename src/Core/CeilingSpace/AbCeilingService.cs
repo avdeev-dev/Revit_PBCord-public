@@ -168,7 +168,7 @@ namespace PBCord
 
         /// <summary>
         /// Builds vertical coverage prisms from real horizontal face boundaries.
-        /// Bounding boxes are deliberately not accepted as a substitute for modeled ceiling geometry.
+        /// Bounding boxes are deliberately not accepted as a substitute in actual-contour mode.
         /// </summary>
         static List<Solid> CeilingFootprints(List<Solid> solids,double minZ,double maxZ,Action checkpoint)
         {
@@ -369,8 +369,8 @@ namespace PBCord
         // ============================================================ проверка
 
         /// <summary>
-        /// Проверяет инженерную геометрию только внутри фактической проекции смоделированных потолков.
-        /// Части элементов за пределами контура потолка не становятся результатами проверки.
+        /// Проверяет инженерную геометрию только внутри выбранной области потолка:
+        /// по фактическому контуру по умолчанию или по прямоугольным габаритам в дополнительном режиме.
         /// </summary>
         public static List<AbCeil> Analyze(Document doc, ViewPlan view, AbOptions o, List<AbSource> sources, AbSource ceilSrc,
                                            List<string> log, IProgressSink pr, WFAS.Diagnostics.RunDiagnostics diagnostics = null)

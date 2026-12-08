@@ -22,8 +22,8 @@ namespace PBCord
             return !double.IsInfinity(width)&&!double.IsInfinity(height)&&width>minimumExtent&&height>minimumExtent;
         }
 
-        internal static bool ShouldAnalyze(bool hasSolidGeometry,int footprintCount) =>
-            hasSolidGeometry && footprintCount > 0;
+        internal static bool ShouldAnalyze(bool hasUsableScopeSource,int footprintCount) =>
+            hasUsableScopeSource && footprintCount > 0;
 
         internal static bool ShouldReplaceResults(int ceilingTargetCount) =>
             ceilingTargetCount > 0;
