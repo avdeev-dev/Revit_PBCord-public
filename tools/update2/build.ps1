@@ -14,6 +14,8 @@ $out=Join-Path $root "Revit$RevitVersion"
 if(Test-Path $out){throw 'Fresh output required'}
 New-Item -ItemType Directory -Force $out | Out-Null
 $tf=switch($RevitVersion){'2024'{'net48'} '2027'{'net10.0'} default{'net8.0'}}
+python tests/static_check.py
+if($LASTEXITCODE -ne 0){throw 'Static source regression checks failed'}
 if($p.product -eq 'WFAS_Calculations'){
     dotnet run --project tests/Calculations/Checks.csproj -c Release
     if($LASTEXITCODE -ne 0){throw 'Calculation regressions failed'}

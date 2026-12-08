@@ -559,10 +559,14 @@ namespace PBCord
                     if (!CeilingFootprintRules.ShouldAnalyze(true, coverage.Count))
                     { noFootprint++; continue; }
 
-                    // The generated footprint prisms are reserved for exact clipping only.
-                    // Broad-phase bounds must remain the original ceiling element bounds in host
-                    // coordinates, matching the proven 0.7.8 candidate-selection path.
-                    res.Add(new AbCeil { Target = e, Solids = sol, Coverage = coverage, B = hb, LevelZ = hb.MaxZ, BottomZ = lo, TopZ = hi });
+                    // 0.7.8 broad-phase behavior: index MEP candidates against the union
+                    // of the real horizontal-face footprint prisms, not the element AABB.
+                    // Exact solid clipping to each footprint is still performed after this
+                    // inexpensive spatial candidate selection.
+                    Box coverageBox = SolidBox(coverage[0]);
+                    foreach (var mask in coverage.Skip(1))
+                        coverageBox = Union(coverageBox, SolidBox(mask));
+                    res.Add(new AbCeil { Target = e, Solids = sol, Coverage = coverage, B = coverageBox, LevelZ = hb.MaxZ, BottomZ = lo, TopZ = hi });
                 }
             }
 
