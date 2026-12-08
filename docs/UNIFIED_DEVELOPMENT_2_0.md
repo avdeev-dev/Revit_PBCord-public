@@ -78,4 +78,4 @@ The above-ceiling value defines a real control zone above each patch's actual to
 
 ## Update3 first-install pilot
 
-The separate Bootstrap adapter and channel-free pilot installer use Core source 4ed8999cbd0c58b2fc1ade5c161dddade8b0accf. The primary manifest and engineering code remain unchanged. Legacy Update2 build scripts remain available; the unified candidate workflow now produces Update3 first-install artifacts. Joint live acceptance is pending. The pilot refuses existing installations.
+The separate Bootstrap adapter and channel-free pilot installer use Core source 4ed8999cbd0c58b2fc1ade5c161dddade8b0accf. The primary manifest and engineering code remain unchanged. Legacy Update2 build scripts remain available; a separate Update3 pilot workflow produces first-install artifacts while the legacy unified candidate workflow remains available for existing installations. Joint live acceptance is pending. The pilot refuses existing installations.
