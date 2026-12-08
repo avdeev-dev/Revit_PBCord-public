@@ -67,6 +67,10 @@ static class ViewStateTests {
   Check(!CeilingFootprintRules.MatchesCategory(null,linkedCategoryIds)&&
         !CeilingFootprintRules.MatchesCategory(-2001001L,null),
         "linked category matching rejects null category or filter");
+  Check(CeilingFootprintRules.MatchesCategory(-999L,"Потолки",-2000038L,"Потолки")&&
+        CeilingFootprintRules.MatchesCategory(-2000038L,"Ceilings",-2000038L,"Потолки")&&
+        !CeilingFootprintRules.MatchesCategory(-999L,"Обобщенные модели",-2000038L,"Потолки"),
+        "ceiling category identity accepts stable ID or exact localized name");
   Check(CeilingFootprintRules.CoverageMinZ(0,4)==0&&CeilingFootprintRules.CoverageMinZ(2,-1)==-1,
         "ceiling footprint extends to real ceiling elevation below parent range");
   Check(Math.Abs(CeilingFootprintRules.CoverageMaxZ(3,4,0.05)-4.05)<1e-9&&

@@ -417,7 +417,8 @@ namespace PBCord
             CeilSource = CeilSourceSel;
             Options = new AbOptions
             {
-                CeilingLink = CeilSource.Key, CeilingCategoryId = cat.Id, CeilingWorkset = WsName(_cmbCeilWs),
+                CeilingLink = CeilSource.Key, CeilingCategoryId = cat.Id, CeilingCategoryName = cat.Name,
+                CeilingWorkset = WsName(_cmbCeilWs),
                 CeilingLevels = new HashSet<string>(_ceilLevelSel),
                 ShowBelow = _cbBelow.Checked, ShowAbove = _cbAbove.Checked, GapMm = (double)_nGap.Value,
                 Categories = cats,

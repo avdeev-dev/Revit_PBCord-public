@@ -22,6 +22,16 @@ namespace PBCord
             actualCategoryId.HasValue && expectedCategoryIds != null &&
             expectedCategoryIds.Contains(actualCategoryId.Value);
 
+        internal static bool MatchesCategory(long? actualCategoryId, string actualCategoryName,
+                                              long expectedCategoryId, string expectedCategoryName)
+        {
+            if (actualCategoryId.HasValue && actualCategoryId.Value == expectedCategoryId) return true;
+            return !string.IsNullOrWhiteSpace(actualCategoryName) &&
+                   !string.IsNullOrWhiteSpace(expectedCategoryName) &&
+                   string.Equals(actualCategoryName.Trim(), expectedCategoryName.Trim(),
+                       StringComparison.OrdinalIgnoreCase);
+        }
+
         internal static double CoverageMinZ(double viewMinZ,double ceilingMinZ) =>
             Math.Min(viewMinZ,ceilingMinZ);
 

@@ -24,6 +24,7 @@ namespace PBCord
         // потолки
         public string CeilingLink = "";
         public long CeilingCategoryId;
+        public string CeilingCategoryName = "";
         public string CeilingWorkset = "";                              // пусто — любые рабочие наборы
         public HashSet<string> CeilingLevels = new HashSet<string>();   // пусто — все уровни
         // что считается нарушением
@@ -252,26 +253,57 @@ namespace PBCord
         static RevitLinkInstance Inst(Document doc, AbSource src, int k) =>
             !src.IsHost && k < src.InstanceIds.Count ? doc.GetElement(src.InstanceIds[k]) as RevitLinkInstance : null;
 
+        static ElementFilter ResolveSourceFilter(Document sourceDoc, ElementFilter fallback,
+                                                     long? categoryId, string categoryName)
+        {
+            if (sourceDoc == null || !categoryId.HasValue || string.IsNullOrWhiteSpace(categoryName))
+                return fallback;
+
+            Category category = Category.GetCategory(sourceDoc, new ElementId(categoryId.Value));
+            if (category != null &&
+                string.Equals(category.Name, categoryName.Trim(), StringComparison.OrdinalIgnoreCase))
+                return new ElementCategoryFilter(category.Id);
+
+            foreach (Category candidate in sourceDoc.Settings.Categories)
+            {
+                if (candidate == null || candidate.CategoryType != CategoryType.Model || candidate.Parent != null)
+                    continue;
+                if (string.Equals(candidate.Name, categoryName.Trim(), StringComparison.OrdinalIgnoreCase))
+                    return new ElementCategoryFilter(candidate.Id);
+            }
+            return fallback;
+        }
+
         static ICollection<Element> Collect(Document doc, View view, AbSource src, int k, ElementFilter filter,
                                            Func<Element, bool> matchesCategory,
-                                           bool visibleOnly, AbViewVisibility vis, out int visibleLinkIds)
+                                           bool visibleOnly, AbViewVisibility vis, out int visibleLinkIds,
+                                           long? fallbackCategoryId = null, string fallbackCategoryName = null,
+                                           Action<int, int> fallbackStats = null)
         {
             visibleLinkIds = -1;
+            RevitLinkInstance inst = null;
+            Document sourceDoc = src.IsHost ? doc : src.Doc;
+            if (!src.IsHost && k < src.InstanceIds.Count)
+            {
+                inst = doc.GetElement(src.InstanceIds[k]) as RevitLinkInstance;
+                Document instanceDoc = inst?.GetLinkDocument();
+                if (instanceDoc != null) sourceDoc = instanceDoc;
+            }
+
+            ElementFilter sourceFilter = ResolveSourceFilter(sourceDoc, filter, fallbackCategoryId, fallbackCategoryName);
             if (!visibleOnly)
             {
-                using (var collector = new FilteredElementCollector(src.Doc))
-                    return collector.WherePasses(filter).WhereElementIsNotElementType().ToElements();
+                using (var collector = new FilteredElementCollector(sourceDoc))
+                    return collector.WherePasses(sourceFilter).WhereElementIsNotElementType().ToElements();
             }
 
             if (src.IsHost)
             {
                 using (var collector = new FilteredElementCollector(doc, view.Id))
-                    return collector.WherePasses(filter).WhereElementIsNotElementType().ToElements();
+                    return collector.WherePasses(sourceFilter).WhereElementIsNotElementType().ToElements();
             }
 
-            if (k >= src.InstanceIds.Count ||
-                !(doc.GetElement(src.InstanceIds[k]) is RevitLinkInstance inst) ||
-                !vis.InstanceVisible(inst))
+            if (inst == null || sourceDoc == null || !vis.InstanceVisible(inst))
             {
                 visibleLinkIds = 0;
                 return new List<Element>();
@@ -279,9 +311,8 @@ namespace PBCord
 
             try
             {
-                // Keep the actual linked-document Element handles returned by Revit.
-                // Do not convert them to IDs and resolve them again through src.Doc:
-                // that second lookup can lose the link-document identity on real projects.
+                // Revit's three-argument collector owns the authoritative visibility result,
+                // including the local Plan Region range for this exact link instance.
                 ICollection<Element> visibleElements;
                 using (var visibleCollector = new FilteredElementCollector(doc, view.Id, inst.Id))
                     visibleElements = visibleCollector.WhereElementIsNotElementType().ToElements();
@@ -289,9 +320,23 @@ namespace PBCord
                 visibleLinkIds = visibleElements.Count;
                 if (visibleElements.Count == 0) return new List<Element>();
 
-                // Match the owning Element.Category directly while retaining Revit's
-                // host-view/Plan Region visibility result.
-                return visibleElements.Where(matchesCategory).ToList();
+                var direct = visibleElements.Where(matchesCategory).ToList();
+                if (direct.Count > 0) return direct;
+
+                // Re-query the owning link document, then intersect category candidates with
+                // the view-visible set by UniqueId and same-document ElementId.
+                var visibleUniqueIds = new HashSet<string>(
+                    visibleElements.Select(e => e.UniqueId), StringComparer.Ordinal);
+                var visibleElementIds = new HashSet<long>(visibleElements.Select(e => e.Id.Value));
+
+                ICollection<Element> candidates;
+                using (var sourceCollector = new FilteredElementCollector(sourceDoc))
+                    candidates = sourceCollector.WherePasses(sourceFilter).WhereElementIsNotElementType().ToElements();
+
+                var matched = candidates.Where(e =>
+                    visibleUniqueIds.Contains(e.UniqueId) || visibleElementIds.Contains(e.Id.Value)).ToList();
+                fallbackStats?.Invoke(candidates.Count, matched.Count);
+                return matched;
             }
             catch (Exception ex)
             {
@@ -361,18 +406,24 @@ namespace PBCord
             pr.Phase("Чтение потолков…", 1);
             var catId = new ElementId(o.CeilingCategoryId);
             var catFilter = new ElementCategoryFilter(catId);
-            var ceilingCategoryIds = new HashSet<long> { catId.Value };
             Func<Element, bool> matchesCeilingCategory = e =>
                 e != null && e.Category != null &&
-                CeilingFootprintRules.MatchesCategory(e.Category.Id.Value, ceilingCategoryIds);
+                CeilingFootprintRules.MatchesCategory(e.Category.Id.Value, e.Category.Name,
+                    catId.Value, o.CeilingCategoryName);
             int noSolid = 0, noFootprint = 0;
             int visibleLinkIdsTotal = -1, ceilingCategoryElements = 0;
+            int categoryFallbackCandidates = 0, categoryFallbackVisibleMatches = 0;
             int afterWorkset = 0, afterSpatialFilters = 0, withSolidGeometry = 0;
             for (int k = 0; k < ceilSrc.Transforms.Count; k++)
             {
                 var tr = ceilSrc.Transforms[k];
                 var inst = Inst(doc, ceilSrc, k);
-                var collected = Collect(doc, view, ceilSrc, k, catFilter, matchesCeilingCategory, o.VisibleOnly, vis, out int visibleLinkIds);
+                var collected = Collect(doc, view, ceilSrc, k, catFilter, matchesCeilingCategory,
+                    o.VisibleOnly, vis, out int visibleLinkIds, o.CeilingCategoryId, o.CeilingCategoryName,
+                    (candidates, matches) => {
+                        categoryFallbackCandidates += candidates;
+                        categoryFallbackVisibleMatches += matches;
+                    });
                 if (visibleLinkIds >= 0)
                 {
                     if (visibleLinkIdsTotal < 0) visibleLinkIdsTotal = 0;
@@ -395,7 +446,7 @@ namespace PBCord
                     if (o.VisibleOnly && !ceilSrc.IsHost && !vis.PluginVisible(e, inst)) continue;
                     if (o.CeilingLevels.Count > 0)
                     {
-                        var lv = e.LevelId != ElementId.InvalidElementId ? ceilSrc.Doc.GetElement(e.LevelId) as Level : null;
+                        var lv = e.LevelId != ElementId.InvalidElementId ? e.Document.GetElement(e.LevelId) as Level : null;
                         if (lv == null || !o.CeilingLevels.Contains(lv.Name)) continue;
                     }
                     afterSpatialFilters++;
@@ -436,8 +487,12 @@ namespace PBCord
             {
                 diagnostics?.Metric("ceiling_view_visible_ids", visibleLinkIdsTotal);
                 log.Add($"Видимость связи: элементов, возвращённых Revit для вида, — {visibleLinkIdsTotal}; совпадений выбранной категории — {ceilingCategoryElements}.");
+                if (categoryFallbackCandidates > 0)
+                    log.Add($"Дополнительное сопоставление по документу связи: кандидатов категории — {categoryFallbackCandidates}; совпало с видимыми элементами — {categoryFallbackVisibleMatches}.");
             }
             diagnostics?.Metric("ceiling_category_elements", ceilingCategoryElements);
+            diagnostics?.Metric("ceiling_category_fallback_candidates", categoryFallbackCandidates);
+            diagnostics?.Metric("ceiling_category_fallback_visible_matches", categoryFallbackVisibleMatches);
             diagnostics?.Metric("ceiling_after_workset", afterWorkset);
             diagnostics?.Metric("ceiling_after_spatial_filters", afterSpatialFilters);
             diagnostics?.Metric("ceiling_solid_geometry", withSolidGeometry);
@@ -445,7 +500,9 @@ namespace PBCord
             diagnostics?.Metric("ceiling_no_footprint", noFootprint);
             diagnostics?.Metric("ceiling_targets", res.Count);
 
-            string catName = Category.GetCategory(doc, catId)?.Name ?? "потолки";
+            string catName = !string.IsNullOrWhiteSpace(o.CeilingCategoryName)
+                ? o.CeilingCategoryName
+                : Category.GetCategory(ceilSrc.Doc, catId)?.Name ?? "потолки";
             log.Add($"Потолков «{catName}» ({ceilSrc.Name}" + (cws.Length > 0 ? $", «{cws}»" : "") +
                     $"{(o.Area.HasValue ? ", в выделенной области" : ", на виде")}: {res.Count}" +
                     (noCoverage > 0 ? $" (без проверяемой горизонтальной геометрии — пропущено: {noCoverage})." : "."));
