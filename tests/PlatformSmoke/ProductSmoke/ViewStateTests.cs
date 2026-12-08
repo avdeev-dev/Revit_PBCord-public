@@ -76,6 +76,15 @@ static class ViewStateTests {
   Check(Math.Abs(CeilingFootprintRules.CoverageMaxZ(3,4,0.05)-4.05)<1e-9&&
         CeilingFootprintRules.CoverageMaxZ(5,4,0.05)==5,
         "ceiling footprint extends above parent range by configured gap");
+  var localRegion=new List<(double X,double Y)>{(0,0),(10,0),(10,3),(3,3),(3,10),(0,10)};
+  Check(PlanRegionScopeRules.IntersectsBox(localRegion,1,1,2,2),
+        "Plan Region polygon contains an element box");
+  Check(!PlanRegionScopeRules.IntersectsBox(localRegion,8,8,9,9),
+        "Plan Region polygon rejects boxes in a concave bounding-box corner");
+  Check(PlanRegionScopeRules.IntersectsBox(localRegion,2,8,4,9),
+        "Plan Region polygon detects edge crossings");
+  Check(!PlanRegionScopeRules.IntersectsBox(localRegion,11,1,12,2),
+        "Plan Region polygon rejects distant element boxes");
   double sharedOffset=RoomBoundaryProjection.CommonVerticalOffset(10,2);
   Check(RoomBoundaryProjection.AreConnected(1,2,10.25,1,2,10.25,sharedOffset,sharedOffset),"shared room boundary offset preserves adjacent endpoints");
   double nextSegmentOffset=RoomBoundaryProjection.CommonVerticalOffset(10.25,2);

@@ -25,3 +25,10 @@ assert 'new LowHeightEditCommand().Execute' not in (root/'src/Core/LowHeight/Low
 assert len(list((root/'src/Loader/Icons').glob('PB_*.png')))==28
 ET.parse(root/'src/Loader/PBCord.Loader.csproj')
 print('PASS: workspace wiring, separate edit panel, 28 icon files, loader XML.')
+
+ceiling_service=(root/'src/Core/CeilingSpace/AbCeilingService.cs').read_text(encoding='utf-8-sig')
+assert 'new FilteredElementCollector(sourceDoc)' in ceiling_service
+assert 'vis.Visible(e, hb, inst, allowPlanRegionScope: true)' in ceiling_service
+assert 'PlanRegionScopeRules.IntersectsBox' in ceiling_service
+assert 'new FilteredElementCollector(doc, view.Id, inst.Id)' not in ceiling_service
+print('PASS: ceiling collection uses owning document Elements; local Plan Region scope is polygon-based; no link ElementId remapping.')

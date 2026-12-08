@@ -39,4 +39,81 @@ namespace PBCord
         internal static double CoverageMaxZ(double viewMaxZ,double ceilingMaxZ,double gap) =>
             Math.Max(viewMaxZ,ceilingMaxZ+Math.Max(0,gap));
     }
+
+    /// <summary>Exact XY intersection between a Plan Region polygon and an element's host-space AABB.</summary>
+    internal static class PlanRegionScopeRules
+    {
+        const double Epsilon = 1e-9;
+
+        static double Cross((double X, double Y) a, (double X, double Y) b, (double X, double Y) c) =>
+            (b.X - a.X) * (c.Y - a.Y) - (b.Y - a.Y) * (c.X - a.X);
+
+        static bool OnSegment((double X, double Y) p, (double X, double Y) a, (double X, double Y) b) =>
+            Math.Abs(Cross(a, b, p)) <= Epsilon &&
+            p.X >= Math.Min(a.X, b.X) - Epsilon && p.X <= Math.Max(a.X, b.X) + Epsilon &&
+            p.Y >= Math.Min(a.Y, b.Y) - Epsilon && p.Y <= Math.Max(a.Y, b.Y) + Epsilon;
+
+        static bool SegmentsIntersect((double X, double Y) a, (double X, double Y) b,
+                                      (double X, double Y) c, (double X, double Y) d)
+        {
+            double abC = Cross(a, b, c), abD = Cross(a, b, d);
+            double cdA = Cross(c, d, a), cdB = Cross(c, d, b);
+            if (((abC > Epsilon && abD < -Epsilon) || (abC < -Epsilon && abD > Epsilon)) &&
+                ((cdA > Epsilon && cdB < -Epsilon) || (cdA < -Epsilon && cdB > Epsilon)))
+                return true;
+            return (Math.Abs(abC) <= Epsilon && OnSegment(c, a, b)) ||
+                   (Math.Abs(abD) <= Epsilon && OnSegment(d, a, b)) ||
+                   (Math.Abs(cdA) <= Epsilon && OnSegment(a, c, d)) ||
+                   (Math.Abs(cdB) <= Epsilon && OnSegment(b, c, d));
+        }
+
+        static bool PointInside((double X, double Y) point, IList<(double X, double Y)> polygon)
+        {
+            bool inside = false;
+            for (int i = 0, j = polygon.Count - 1; i < polygon.Count; j = i++)
+            {
+                var a = polygon[j];
+                var b = polygon[i];
+                if (OnSegment(point, a, b)) return true;
+                bool crosses = (a.Y > point.Y) != (b.Y > point.Y);
+                if (crosses)
+                {
+                    double x = a.X + (point.Y - a.Y) * (b.X - a.X) / (b.Y - a.Y);
+                    if (point.X < x) inside = !inside;
+                }
+            }
+            return inside;
+        }
+
+        internal static bool IntersectsBox(IList<(double X, double Y)> polygon,
+                                           double minX, double minY, double maxX, double maxY)
+        {
+            if (polygon == null || polygon.Count < 3 || minX > maxX || minY > maxY) return false;
+
+            double polyMinX = polygon.Min(p => p.X), polyMaxX = polygon.Max(p => p.X);
+            double polyMinY = polygon.Min(p => p.Y), polyMaxY = polygon.Max(p => p.Y);
+            if (polyMaxX < minX - Epsilon || polyMinX > maxX + Epsilon ||
+                polyMaxY < minY - Epsilon || polyMinY > maxY + Epsilon) return false;
+
+            var corners = new[]
+            {
+                (X: minX, Y: minY), (X: maxX, Y: minY),
+                (X: maxX, Y: maxY), (X: minX, Y: maxY)
+            };
+            if (corners.Any(point => PointInside(point, polygon))) return true;
+            if (polygon.Any(point =>
+                point.X >= minX - Epsilon && point.X <= maxX + Epsilon &&
+                point.Y >= minY - Epsilon && point.Y <= maxY + Epsilon)) return true;
+
+            for (int i = 0; i < polygon.Count; i++)
+            {
+                var a = polygon[i];
+                var b = polygon[(i + 1) % polygon.Count];
+                for (int edge = 0; edge < 4; edge++)
+                    if (SegmentsIntersect(a, b, corners[edge], corners[(edge + 1) % 4])) return true;
+            }
+            return false;
+        }
+    }
+
 }
