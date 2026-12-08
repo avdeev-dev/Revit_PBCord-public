@@ -292,7 +292,7 @@ namespace PBCord
         /// <summary>
         /// Visibility for linked elements using their owning document's real Element objects.
         /// Parent crop/view range, host-linked category/filter overrides and PBCord exclusions
-        /// are evaluated here. Ceiling candidates may additionally pass through an actual
+        /// are evaluated here. Ceiling and MEP candidates may additionally pass through an actual
         /// Plan Region boundary when its local range lies outside the parent Z range.
         /// </summary>
         class AbViewVisibility
