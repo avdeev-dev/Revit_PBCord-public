@@ -28,9 +28,10 @@ static class Program {
   Check(!CeilingFootprintRules.IsBelowUnderside(3.83,3.82,0.001), "do not classify element above underside as below");
   Check(CeilingFootprintRules.TouchesUnderside(3.81,3.83,3.82,0.001), "recognize element crossing ceiling underside");
   Check(!CeilingFootprintRules.TouchesUnderside(3.84,3.86,3.82,0.001), "reject element wholly above ceiling underside");
-  Check(CeilingFootprintRules.IsWithinAboveClearance(3.86,3.85,0.02,0.001), "accept element within configured above-ceiling clearance");
-  Check(!CeilingFootprintRules.IsWithinAboveClearance(3.89,3.85,0.02,0.001), "reject element outside configured above-ceiling clearance");
-  Check(!CeilingFootprintRules.IsWithinAboveClearance(3.85,3.85,0.02,0.001), "do not treat zero clearance as above-ceiling clearance");
+  Check(CeilingFootprintRules.IntersectsAboveClearance(3.86,3.87,3.85,0.02,0.001), "accept element inside configured above-ceiling clearance");
+  Check(!CeilingFootprintRules.IntersectsAboveClearance(3.89,3.90,3.85,0.02,0.001), "reject element outside configured above-ceiling clearance");
+  Check(CeilingFootprintRules.IntersectsAboveClearance(3.84,3.86,3.85,0.02,0.001), "include only the upper portion of an element crossing the ceiling and entering clearance");
+  Check(!CeilingFootprintRules.IntersectsAboveClearance(3.84,3.849,3.85,0.02,0.001), "do not include an element that does not reach the upper clearance zone");
   Check(CeilingFootprintRules.IsValidRectangle(0,0,10,5), "accept valid rectangular ceiling bounds");
   Check(!CeilingFootprintRules.IsValidRectangle(0,0,0,5), "reject zero-width ceiling bounds");
   Check(!CeilingFootprintRules.IsValidRectangle(0,0,10,0), "reject zero-height ceiling bounds");
