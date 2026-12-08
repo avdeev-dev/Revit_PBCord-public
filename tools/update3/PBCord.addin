@@ -1,0 +1,1 @@
+<RevitAddIns><AddIn Type="Application"><Name>PBCord Update 3 Pilot</Name><Assembly>PBCord\PBCord.Bootstrap.dll</Assembly><AddInId>9e82b65a-57a7-4dc3-8f2b-ff2e84e80b24</AddInId><FullClassName>PBCord.Bootstrap.Update3.UnifiedBootstrapApp</FullClassName><VendorId>PBCD</VendorId></AddIn></RevitAddIns>
