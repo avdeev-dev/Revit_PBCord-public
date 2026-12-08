@@ -41,3 +41,10 @@ assert 'mepPlanRegionCandidates' in ceiling_service
 rules=(root/'src/Core/CeilingSpace/CeilingFootprintRules.cs').read_text(encoding='utf-8-sig')
 assert 'allowPlanRegionScope && intersectsPlanRegion' in rules
 print('PASS: conservative ceiling bounds; MEP and ceiling candidates both honor actual Plan Region polygons outside parent Z range.')
+floor_form=(root/'src/Core/CeilingSpace/AbCeilingForm.cs').read_text(encoding='utf-8-sig')
+assert 'Checked=false' in floor_form
+assert 'S("ExcludeFloor","0")=="1"' in floor_form
+assert 'FloorScopeRules.ShouldDisableOptionalExclusion' in floor_form
+assert 'FloorScopeRules.ResolveWorksetIndex' in floor_form
+assert 'RequiresFloorConfiguration(_cmbHeightFrom.SelectedIndex)' in floor_form
+print('PASS: AR floor exclusion is optional by default; stale floor selections cannot block the ceiling check.')

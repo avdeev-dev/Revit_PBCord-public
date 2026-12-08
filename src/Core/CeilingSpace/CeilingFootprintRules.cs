@@ -40,6 +40,24 @@ namespace PBCord
             Math.Max(viewMaxZ,ceilingMaxZ+Math.Max(0,gap));
     }
 
+    /// <summary>Safe defaults and migration policy for the optional AR floor scope.</summary>
+    internal static class FloorScopeRules
+    {
+        internal static bool IsConfigured(bool hasModel, bool hasCategory, bool hasWorkset) =>
+            hasModel && hasCategory && hasWorkset;
+
+        internal static bool RequiresFloorConfiguration(int heightFrom) => heightFrom > 0;
+
+        internal static bool ShouldDisableOptionalExclusion(bool excludeFloorGeometry, int heightFrom, bool configured) =>
+            excludeFloorGeometry && heightFrom == 0 && !configured;
+
+        // Workset index 0 is the explicit "all worksets" option. A stale saved name must
+        // never turn an otherwise valid optional floor scope into an unlaunchable dialog.
+        internal static int ResolveWorksetIndex(int preferredIndex, int itemCount) =>
+            itemCount <= 0 ? -1 :
+            preferredIndex >= 0 && preferredIndex < itemCount ? preferredIndex : 0;
+    }
+
     /// <summary>Exact XY intersection between a Plan Region polygon and an element's host-space AABB.</summary>
     internal static class PlanRegionScopeRules
     {

@@ -22,6 +22,16 @@ static class Program {
   Check(!PlanRegionScopeRules.AllowsOutsideParentRange(true,false), "reject outside parent range outside local Plan Region");
   Check(PlanRegionScopeRules.IntersectsBox(localPlanRegion,2,2,4,4), "Plan Region polygon accepts overlapping MEP bounds");
   Check(!PlanRegionScopeRules.IntersectsBox(localPlanRegion,12,12,14,14), "Plan Region polygon rejects unrelated MEP bounds");
+  Check(FloorScopeRules.IsConfigured(true,true,true), "complete AR floor selection accepted");
+  Check(!FloorScopeRules.IsConfigured(false,true,true), "missing AR floor model rejected as incomplete");
+  Check(FloorScopeRules.RequiresFloorConfiguration(1), "floor elevation reference requires AR floor selection");
+  Check(!FloorScopeRules.RequiresFloorConfiguration(0), "level elevation reference does not require AR floor selection");
+  Check(FloorScopeRules.ShouldDisableOptionalExclusion(true,0,false), "optional floor exclusion auto-disables when its source is missing");
+  Check(!FloorScopeRules.ShouldDisableOptionalExclusion(true,1,false), "required floor elevation is not silently disabled");
+  Check(!FloorScopeRules.ShouldDisableOptionalExclusion(true,0,true), "configured floor exclusion remains enabled");
+  Check(FloorScopeRules.ResolveWorksetIndex(-1,1)==0, "missing saved floor workset falls back to all worksets");
+  Check(FloorScopeRules.ResolveWorksetIndex(2,3)==2, "valid saved floor workset is preserved");
+  Check(FloorScopeRules.ResolveWorksetIndex(8,3)==0, "out-of-range saved floor workset falls back to all worksets");
   var contextDoc=new Document();
   var original=new ViewPlan{Document=contextDoc,Id=1};
   var contextUi=new Autodesk.Revit.UI.UIApplication{ActiveUIDocument=new Autodesk.Revit.UI.UIDocument{Document=contextDoc,ActiveView=original}};

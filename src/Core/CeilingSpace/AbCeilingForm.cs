@@ -218,7 +218,7 @@ namespace PBCord
 
             // Independent architecture sources. In the vertical WPF presenter labels precede their controls.
             var g8 = Group("Пол АР и группы помещений", 8, 760, 984, 240);
-            _cbExcludeFloor = new SettingsToggle { Text="Исключать участки ВИС внутри геометрии пола АР", Top=8, Checked=true };
+            _cbExcludeFloor = new SettingsToggle { Text="Исключать участки ВИС внутри геометрии пола АР", Top=8, Checked=false };
             g8.Controls.Add(_cbExcludeFloor);
             Lbl(g8,"Модель пола АР",10,16,200);
             _cmbFloorLink=Combo(g8,10,24,500);
@@ -315,7 +315,8 @@ namespace PBCord
             {
                 var list=_metadata.Categories(FloorSourceSel.Doc);
                 foreach(var c in list)_cmbFloorCat.Items.Add(new CatItem{Id=c.id,Name=c.name,Count=c.count});
-                int i=list.FindIndex(c=>c.id==(preferred==0?(long)DB.BuiltInCategory.OST_Floors:preferred));
+                int i=preferred==0?-1:list.FindIndex(c=>c.id==preferred);
+                if(i<0)i=list.FindIndex(c=>c.id==(long)DB.BuiltInCategory.OST_Floors);
                 _cmbFloorCat.SelectedIndex=i;
             }
             LoadFloorWorksets(workset);
@@ -327,8 +328,8 @@ namespace PBCord
             if(FloorSourceSel?.Doc!=null&&_cmbFloorCat.SelectedItem is CatItem cat)
                 foreach(var (name,count) in _metadata.TargetWorksets(FloorSourceSel.Doc,cat.Id))
                     if(!string.IsNullOrEmpty(name))_cmbFloorWs.Items.Add($"{name}  ({count})");
-            int index=string.IsNullOrEmpty(preferred)?0:_cmbFloorWs.Items.FindIndex(x=>x.ToString().StartsWith(preferred+"  (",StringComparison.OrdinalIgnoreCase));
-            _cmbFloorWs.SelectedIndex=index; // missing saved set requires explicit selection
+            int preferredIndex=string.IsNullOrEmpty(preferred)?0:_cmbFloorWs.Items.FindIndex(x=>x.ToString().StartsWith(preferred+"  (",StringComparison.OrdinalIgnoreCase));
+            _cmbFloorWs.SelectedIndex=FloorScopeRules.ResolveWorksetIndex(preferredIndex,_cmbFloorWs.Items.Count);
         }
         List<(string name,int count)> RoomGroups()=>RoomSourceSel?.Doc==null?new List<(string,int)>():
             _rooms.Get(RoomSourceSel.Doc,()=>AbCeilingService.RoomNameGroups(RoomSourceSel.Doc));
@@ -405,9 +406,15 @@ namespace PBCord
             if (cats.Count == 0) { Warn("Отметьте категории элементов."); return false; }
             if (_cmbText.SelectedIndex < 0) { Warn("Выберите тип текста для марок."); return false; }
 
-            if((_cbExcludeFloor.Checked||_cmbHeightFrom.SelectedIndex>0)&&
-                (FloorSourceSel?.Doc==null||!(_cmbFloorCat.SelectedItem is CatItem)||_cmbFloorWs.SelectedIndex<0))
-            {Warn("Выберите модель, категорию и рабочий набор пола АР.");return false;}
+            bool floorConfigured=FloorScopeRules.IsConfigured(FloorSourceSel?.Doc!=null,_cmbFloorCat.SelectedItem is CatItem,_cmbFloorWs.SelectedIndex>=0);
+            if(FloorScopeRules.RequiresFloorConfiguration(_cmbHeightFrom.SelectedIndex)&&!floorConfigured)
+            {Warn("Для отметки от перекрытия АР выберите модель пола, категорию и рабочий набор либо верните отметку «от уровня».");return false;}
+            if(FloorScopeRules.ShouldDisableOptionalExclusion(_cbExcludeFloor.Checked,_cmbHeightFrom.SelectedIndex,floorConfigured))
+            {
+                _cbExcludeFloor.Checked=false;
+                UpdateScopeControls();
+                Warn("Настройки пола АР не найдены. Исключение геометрии пола отключено, проверка продолжится без него. Чтобы использовать исключение пола, выберите модель, категорию и рабочий набор в разделе «Пол АР и группы помещений».");
+            }
             if(_cbExcludeFloor.Checked&&RoomNameGroups.FloorMayIncludeCeiling(FloorSourceSel.Key,((_cmbFloorCat.SelectedItem as CatItem).Id),WsName(_cmbFloorWs),
                 CeilSourceSel.Key,cat.Id,WsName(_cmbCeilWs)))
             {Warn("Пол и потолок выбраны из одной категории и пересекающихся рабочих наборов. Укажите отдельный рабочий набор пола или другую категорию/модель, чтобы не исключить сам потолок.");return false;}
@@ -523,11 +530,14 @@ namespace PBCord
             if (_cmbPattern.Items.Count > 0) _cmbPattern.SelectedIndex = Math.Max(0, pi);
             int.TryParse(S("HeightFrom", "0"), out int hf);
             _cmbHeightFrom.SelectedIndex = Math.Max(0, Math.Min(2, hf));
-            int floorIndex=_sources.Skip(1).ToList().FindIndex(s=>s.Key==S("FloorLink",CeilSourceSel?.Key??""));
+            var floorSources=_sources.Skip(1).ToList();
+            int floorIndex=floorSources.FindIndex(s=>s.Key==S("FloorLink",CeilSourceSel?.Key??""));
+            if(floorIndex<0&&CeilSourceSel!=null)floorIndex=floorSources.FindIndex(s=>s.Key==CeilSourceSel.Key);
+            if(floorIndex<0)floorIndex=floorSources.FindIndex(s=>string.Equals(s.Group,"АР",StringComparison.OrdinalIgnoreCase));
             _cmbFloorLink.SelectedIndex=floorIndex;
             long.TryParse(S("FloorCategoryId","0"),NumberStyles.Integer,CultureInfo.InvariantCulture,out long floorCategory);
             LoadFloorCategories(floorCategory,S("FloorWs",""));
-            _cbExcludeFloor.Checked=S("ExcludeFloor","1")=="1";
+            _cbExcludeFloor.Checked=S("ExcludeFloor","0")=="1";
             _cmbRoomLink.SelectedIndex=_sources.Skip(1).ToList().FindIndex(s=>s.Key==S("RoomLink",CeilSourceSel?.Key??""));
             _roomNames.UnionWith(RoomNameGroups.Decode(S("RoomNames","")));
             _cbUseRooms.Checked=S("UseRooms","0")=="1";
