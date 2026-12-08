@@ -20,6 +20,10 @@ static class Program {
   Check(!CeilingFootprintRules.IsUndersideFace(1), "do not use upward top face as ceiling footprint");
   Check(CeilingFootprintRules.IsTopFace(1), "recognize upward-facing ceiling top");
   Check(!CeilingFootprintRules.IsTopFace(-1), "do not classify underside as ceiling top");
+  Check(!CeilingFootprintRules.ShouldUseLowestHorizontalFallback(true,2,0), "reject volume geometry without a real underside face");
+  Check(CeilingFootprintRules.ShouldUseLowestHorizontalFallback(false,2,0), "allow lowest-face fallback for surface-only ceiling geometry");
+  Check(!CeilingFootprintRules.ShouldUseLowestHorizontalFallback(false,0,0), "reject fallback when no horizontal faces exist");
+  Check(!CeilingFootprintRules.ShouldUseLowestHorizontalFallback(false,2,1), "do not fallback when an oriented underside already exists");
   Check(CeilingFootprintRules.IsBelowUnderside(3.79,3.82,0.001), "classify element entirely below ceiling underside");
   Check(!CeilingFootprintRules.IsBelowUnderside(3.83,3.82,0.001), "do not classify element above underside as below");
   Check(CeilingFootprintRules.TouchesUnderside(3.81,3.83,3.82,0.001), "recognize element crossing ceiling underside");

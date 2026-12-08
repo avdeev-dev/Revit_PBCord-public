@@ -10,7 +10,7 @@ The branch integrates:
 
 Linked source-document collection, linked Element handles, category matching, host/linked MEP collection and Plan Region visibility behavior remain in place. The vendored WFAS source pin is unchanged; no other WFAS repository is modified.
 
-Candidate product version: **0.7.21**. Bootstrap 2.1.0 and Loader 0.7.5 remain unchanged.
+Candidate product version: **0.7.22**. Bootstrap 2.1.0 and Loader 0.7.5 remain unchanged.
 
 ## Ceiling-space behavior
 
@@ -49,3 +49,14 @@ CI and product smoke tests are required for all four Revit targets. Live Revit a
 - surface-only ceilings, multiple/disjoint ceiling solids, linked/mirrored models, local Plan Regions at different elevations, selected-area mode, room filters and AR floor exclusion.
 
 No Stable publication or main promotion is implied.
+
+
+## Ceiling Plan Region and false-positive correction — 0.7.22 candidate
+
+- Replaced AABB-prism Boolean clipping in `ClipToZRange` with two horizontal `BooleanOperationsUtils.CutWithHalfSpace` operations. Revit 2024 API exposes this method; the positive half-space is defined by the plane normal. Each failed cut is isolated to the affected geometry portion, recorded in diagnostics, and skipped without aborting the whole check.
+- Ceiling underside geometry is now retained as independent `AbCeilingPatch` records. Each patch keeps its actual source solid, underside face loop, XY bounds, underside elevation and nearest overlapping top-face elevation.
+- MEP portions are clipped and classified against each patch's own local elevations. This prevents a multi-height ceiling family from applying the lowest underside / highest top face to every part of its footprint.
+- A lowest-horizontal-face fallback is now permitted only for surface-only geometry. A volumetric element with no downward-facing horizontal face is rejected as a ceiling footprint source.
+- Room-filter scope and above-ceiling labels use the local patch elevations.
+
+CI/static/product-smoke evidence is not live Revit acceptance. Manually test a Plan Region with an elevated ceiling, multiple disjoint ceiling heights within one family, actual holes/voids, no-ceiling gaps between patches, a surface-only ceiling, and a complex fitting intersecting the underside. Confirm that one invalid solid no longer cancels other valid ceiling checks.

@@ -21,6 +21,9 @@ namespace PBCord
             !double.IsNaN(normalZ) && !double.IsInfinity(normalZ) &&
             normalZ >= HorizontalNormalZThreshold;
 
+        internal static bool ShouldUseLowestHorizontalFallback(bool hasVolume,int horizontalFaceCount,int undersideFaceCount) =>
+            !hasVolume && horizontalFaceCount > 0 && undersideFaceCount == 0;
+
         internal static bool IsBelowUnderside(double elementMaxZ,double undersideZ,double tolerance) =>
             !double.IsNaN(elementMaxZ) && !double.IsNaN(undersideZ) &&
             !double.IsInfinity(elementMaxZ) && !double.IsInfinity(undersideZ) &&

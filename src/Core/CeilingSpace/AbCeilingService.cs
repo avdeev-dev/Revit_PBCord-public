@@ -59,17 +59,27 @@ namespace PBCord
         public Box? Area;
     }
 
-    /// <summary>Участок элемента над или под одним потолком.</summary>
+    /// <summary>Один фактический участок нижней поверхности потолка.</summary>
+    public class AbCeilingPatch
+    {
+        public Solid SourceSolid;
+        public Solid Coverage;
+        public Box B;
+        public double BottomZ, TopZ;
+    }
+
+    /// <summary>Участок элемента над или под одним локальным участком потолка.</summary>
     public class AbPart
     {
         public AbSource Src;
         public ElementId Id;
         public string Category = "";
         public Solid Solid;
-        public XYZ Axis;           // направление оси прямого элемента (null — фитинг, арматура…)
-        public XYZ Point;          // центр участка в плане
+        public XYZ Axis;
+        public XYZ Point;
         public double MinZ, MaxZ;
-        public string Rel = "below";   // below — ниже потолка; above — над потолком; cross — проходит сквозь
+        public double CeilingBottomZ, CeilingTopZ;
+        public string Rel = "below";
         public AbCeil ByCeiling;
     }
 
@@ -79,8 +89,7 @@ namespace PBCord
         public Element Target;
         public List<Solid> Solids = new List<Solid>();
         public List<Box> SolidBounds = new List<Box>();
-        // Vertical prisms from the actual underside face loops only.
-        public List<Solid> Coverage = new List<Solid>();
+        public List<AbCeilingPatch> Patches = new List<AbCeilingPatch>();
         public Box B;              // габарит в координатах основной модели
         public double LevelZ;
         public double BottomZ, TopZ; // actual underside and nearest overlapping upper face
@@ -225,11 +234,11 @@ namespace PBCord
         /// If a surface-only ceiling has no oriented underside, the lowest horizontal face is used.
         /// The upper face is measured separately; the full element BoundingBox is never a ceiling surface.
         /// </summary>
-        static List<Solid> CeilingFootprints(List<Solid> solids,double minZ,double maxZ,
+        static List<AbCeilingPatch> CeilingFootprints(List<Solid> solids,double minZ,double maxZ,
                                                out double undersideZ,out double ceilingTopZ,
                                                out int horizontalFaces,out int rejectedFaces,Action checkpoint)
         {
-            var result=new List<Solid>();
+            var result=new List<AbCeilingPatch>();
             undersideZ=double.MaxValue;ceilingTopZ=double.MinValue;
             horizontalFaces=0;rejectedFaces=0;
             double margin=U.Mm(1),baseZ=minZ-margin,height=maxZ-minZ+2*margin;
@@ -245,11 +254,14 @@ namespace PBCord
                     { horizontal.Add(planar);horizontalFaces++; }
                 }
                 var undersides=horizontal.Where(f=>CeilingFootprintRules.IsUndersideFace(f.FaceNormal.Z)).ToList();
-                if(undersides.Count==0&&horizontal.Count>0)
+                // Reversed normals are tolerated only for surface-only ceiling geometry.
+                // A volumetric model element without a downward face is not a ceiling underside.
+                if(CeilingFootprintRules.ShouldUseLowestHorizontalFallback(HasVolume(solid),horizontal.Count,undersides.Count))
                 {
                     double lowest=horizontal.Min(f=>f.Origin.Z);
                     undersides=horizontal.Where(f=>Math.Abs(f.Origin.Z-lowest)<=U.Mm(1)).ToList();
                 }
+                if(undersides.Count==0){rejectedFaces+=horizontal.Count;continue;}
                 foreach(var planar in undersides)
                 {
                     checkpoint?.Invoke();
@@ -275,9 +287,14 @@ namespace PBCord
                         if(loops.Count==0){rejectedFaces++;continue;}
                         var mask=GeometryCreationUtilities.CreateExtrusionGeometry(loops,XYZ.BasisZ,height);
                         if(!HasVolume(mask)){rejectedFaces++;continue;}
-                        result.Add(mask);
+                        double localTopZ=FindCeilingTopZ(solid,faceBounds,planar.Origin.Z,checkpoint);
+                        result.Add(new AbCeilingPatch
+                        {
+                            SourceSolid=solid, Coverage=mask, B=faceBounds,
+                            BottomZ=planar.Origin.Z, TopZ=localTopZ
+                        });
                         undersideZ=Math.Min(undersideZ,planar.Origin.Z);
-                        ceilingTopZ=Math.Max(ceilingTopZ,FindCeilingTopZ(solid,faceBounds,planar.Origin.Z,checkpoint));
+                        ceilingTopZ=Math.Max(ceilingTopZ,localTopZ);
                     }
                     catch(OperationCanceledException){throw;}
                     catch(Exception){rejectedFaces++;}
@@ -551,30 +568,31 @@ namespace PBCord
 
         // ============================================================ проверка
 
-        static List<Solid> IntersectCeilingSolids(Solid body,AbCeil ceiling,Action checkpoint,out int failures)
+        static List<Solid> IntersectCeilingSolids(Solid body,AbCeilingPatch patch,Action checkpoint,out int failures)
         {
             var result=new List<Solid>();
             failures=0;
+            if(patch?.SourceSolid==null||!HasVolume(patch.SourceSolid))return result;
             var bodyBounds=SolidBox(body);
-            for(int i=0;i<ceiling.Solids.Count;i++)
+            if(!OverlapXYZ(bodyBounds,SolidBox(patch.SourceSolid)))return result;
+            try
             {
                 checkpoint?.Invoke();
-                if(i>=ceiling.SolidBounds.Count||!HasVolume(ceiling.Solids[i]))continue;
-                if(!OverlapXYZ(bodyBounds,ceiling.SolidBounds[i]))continue;
-                try
-                {
-                    var intersection=BooleanOperationsUtils.ExecuteBooleanOperation(
-                        body,ceiling.Solids[i],BooleanOperationsType.Intersect);
-                    if(HasVolume(intersection))result.AddRange(Pieces(intersection));
-                }
-                catch(OperationCanceledException){throw;}
-                catch(Exception){failures++;}
+                var intersection=BooleanOperationsUtils.ExecuteBooleanOperation(
+                    body,patch.SourceSolid,BooleanOperationsType.Intersect);
+                if(HasVolume(intersection))result.AddRange(Pieces(intersection));
             }
+            catch(OperationCanceledException){throw;}
+            catch(Exception){failures++;}
             return result;
         }
 
-        /// <summary>Clips an already footprint-scoped body to a vertical range without widening its XY shape.</summary>
-        static List<Solid> ClipToZRange(Solid body,double minZ,double maxZ,Action checkpoint)
+        /// <summary>
+        /// Clips by two infinite horizontal half-spaces. This avoids constructing an AABB prism
+        /// and intersecting it with complex Revit family solids, which is prone to Boolean failures.
+        /// A failed cut is isolated to the affected part; the caller records it and continues the check.
+        /// </summary>
+        static List<Solid> ClipToZRange(Solid body,double minZ,double maxZ,Action checkpoint,Action<Exception> geometryError)
         {
             var result=new List<Solid>();
             var bodyBounds=SolidBox(body);
@@ -584,20 +602,28 @@ namespace PBCord
             if(double.IsNaN(low)||double.IsNaN(high)||double.IsInfinity(low)||double.IsInfinity(high)||high-low<=1e-9)
                 return result;
 
-            var loop=new CurveLoop();
-            var p0=new XYZ(bodyBounds.MinX-margin,bodyBounds.MinY-margin,low);
-            var p1=new XYZ(bodyBounds.MaxX+margin,bodyBounds.MinY-margin,low);
-            var p2=new XYZ(bodyBounds.MaxX+margin,bodyBounds.MaxY+margin,low);
-            var p3=new XYZ(bodyBounds.MinX-margin,bodyBounds.MaxY+margin,low);
-            loop.Append(Line.CreateBound(p0,p1));
-            loop.Append(Line.CreateBound(p1,p2));
-            loop.Append(Line.CreateBound(p2,p3));
-            loop.Append(Line.CreateBound(p3,p0));
-            checkpoint?.Invoke();
-            var mask=GeometryCreationUtilities.CreateExtrusionGeometry(new List<CurveLoop>{loop},XYZ.BasisZ,high-low);
-            if(!HasVolume(mask)||!OverlapXYZ(bodyBounds,SolidBox(mask)))return result;
-            var intersection=BooleanOperationsUtils.ExecuteBooleanOperation(body,mask,BooleanOperationsType.Intersect);
-            if(HasVolume(intersection))result.AddRange(Pieces(intersection));
+            try
+            {
+                Solid clipped=body;
+                if(low>bodyBounds.MinZ+1e-9)
+                {
+                    checkpoint?.Invoke();
+                    var lowerPlane=Plane.CreateByNormalAndOrigin(XYZ.BasisZ,new XYZ(0,0,low));
+                    clipped=BooleanOperationsUtils.CutWithHalfSpace(clipped,lowerPlane);
+                }
+                if(!HasVolume(clipped))return result;
+
+                var clippedBounds=SolidBox(clipped);
+                if(high<clippedBounds.MaxZ-1e-9)
+                {
+                    checkpoint?.Invoke();
+                    var upperPlane=Plane.CreateByNormalAndOrigin(new XYZ(0,0,-1),new XYZ(0,0,high));
+                    clipped=BooleanOperationsUtils.CutWithHalfSpace(clipped,upperPlane);
+                }
+                if(HasVolume(clipped))result.AddRange(Pieces(clipped));
+            }
+            catch(OperationCanceledException){throw;}
+            catch(Exception ex){geometryError?.Invoke(ex);}
             return result;
         }
 
@@ -706,24 +732,24 @@ namespace PBCord
                     double coverageMaxZ=o.VisibleOnly
                         ? CeilingFootprintRules.CoverageMaxZ(region.MaxZ,hi,U.Mm(Math.Max(0,o.GapMm)+1))
                         : region.MaxZ;
-                    var coverage=CeilingFootprints(sol, coverageMinZ, coverageMaxZ,
+                    var patches=CeilingFootprints(sol, coverageMinZ, coverageMaxZ,
                         out double undersideZ,out double ceilingTopZ,
                         out int localHorizontalFaces,out int localFootprintFailures,()=>pr.Report(0));
                     horizontalFaceCount+=localHorizontalFaces;
                     footprintFaceFailures+=localFootprintFailures;
-                    footprintMaskCount+=coverage.Count;
-                    if(!CeilingFootprintRules.ShouldAnalyze(sol.Count>0,coverage.Count))
+                    footprintMaskCount+=patches.Count;
+                    if(!CeilingFootprintRules.ShouldAnalyze(sol.Count>0,patches.Count))
                     { noFootprint++;continue; }
 
-                    // Broad phase is deliberately conservative; exact Boolean clipping below uses
-                    // only the underside face loops, never the element AABB or upper-face projection.
-                    Box coverageBox = SolidBox(coverage[0]);
-                    foreach (var mask in coverage.Skip(1))
-                        coverageBox = Union(coverageBox, SolidBox(mask));
+                    // Keep the broad phase conservative, but retain each actual face and its own
+                    // vertical interval for the exact phase below.
+                    Box coverageBox = SolidBox(patches[0].Coverage);
+                    foreach (var patch in patches.Skip(1))
+                        coverageBox = Union(coverageBox, SolidBox(patch.Coverage));
                     Box searchBounds = Union(hb, coverageBox);
                     res.Add(new AbCeil
                     {
-                        Target = e, Solids = sol, SolidBounds = solidBounds, Coverage = coverage, B = searchBounds,
+                        Target = e, Solids = sol, SolidBounds = solidBounds, Patches = patches, B = searchBounds,
                         LevelZ = hb.MaxZ, BottomZ = undersideZ, TopZ = ceilingTopZ
                     });
                 }
@@ -839,10 +865,17 @@ namespace PBCord
             int ceilingBroadPhaseCandidates = 0, ceilingFootprintParts = 0, ceilingIntersectionFailures = 0;
             int ceilingFallbackTargets = 0, ceilingFallbackCandidates = 0;
             int ceilingFallbackBoundsMatches = 0, ceilingFallbackBoundsRejected = 0, ceilingFallbackLimitSkipped = 0;
+            int ceilingVerticalClipFailures=0, ceilingFootprintClipFailures=0;
+            string clipFailureType="";
+            Action<Exception> onVerticalClipFailure=ex=>
+            {
+                ceilingVerticalClipFailures++;
+                if(string.IsNullOrEmpty(clipFailureType))clipFailureType=ex.GetType().Name;
+            };
             foreach (var c in res)
             {
                 pr.Report(++n);
-                var selectedRooms=o.UseRoomFilter?rooms.Where(r=>OverlapXY(r.B,c.B)&&r.B.MinZ<=c.BottomZ+tol&&r.B.MaxZ>=c.BottomZ-tol).ToList():null;
+                var selectedRooms=o.UseRoomFilter?rooms.Where(r=>c.Patches.Any(p=>OverlapXY(r.B,p.B)&&r.B.MinZ<=p.BottomZ+tol&&r.B.MaxZ>=p.BottomZ-tol)).ToList():null;
                 if(o.UseRoomFilter&&selectedRooms.Count==0)continue;
                 var seen = new HashSet<(ElementId, (int, int))>();
                 var ceilingCandidates = new List<(Element e, AbSource src, Transform tr, Box hb, XYZ axis, string kind, (int source, int instance) slot)>();
@@ -921,65 +954,78 @@ namespace PBCord
                     catch(OperationCanceledException){throw;}
                     catch(Exception ex){throw new InvalidOperationException($"Не удалось ограничить геометрию элемента {cand.e.Id.Value} помещениями. Проверка отменена, прежние результаты сохранены.",ex);}
                     if(scoped.Count==0){roomSkipped++;continue;}
-                    List<Solid> ceilingScoped;
-                    try{ceilingScoped=ClipToCeilingFootprints(scoped,c.Coverage,()=>pr.Report(n));}
-                    catch(OperationCanceledException){throw;}
-                    catch(Exception ex){throw new InvalidOperationException($"Не удалось ограничить геометрию элемента {cand.e.Id.Value} фактической проекцией нижней поверхности потолка {c.Target.Id.Value}. Проверка отменена, прежние результаты сохранены.",ex);}
-                    if(ceilingScoped.Count==0){ceilingScopeSkipped++;continue;}
-                    ceilingFootprintParts+=ceilingScoped.Count;
-                    foreach(var s in ceilingScoped)
+                    bool anyPatchParts=false;
+                    foreach(var patch in c.Patches)
                     {
                         pr.Report(n);
-                        var sb=SolidBox(s);
-                        if(!OverlapXY(sb,c.B))continue;
-                        double lo=sb.MinZ,hi=sb.MaxZ;
-                        if(o.ShowBelow&&lo<c.BottomZ-tol)
+                        if(!OverlapXY(SolidsBox(scoped),patch.B))continue;
+                        List<Solid> ceilingScoped;
+                        try
                         {
-                            var belowParts=CeilingFootprintRules.IsBelowUnderside(hi,c.BottomZ,tol)
-                                ? new List<Solid>{s}
-                                : ClipToZRange(s,lo-U.Mm(1),c.BottomZ-tol,()=>pr.Report(n));
-                            foreach(var part in belowParts)
+                            ceilingScoped=ClipToCeilingFootprint(scoped,patch,()=>pr.Report(n),ex=>
+                            {
+                                ceilingFootprintClipFailures++;
+                                if(string.IsNullOrEmpty(clipFailureType))clipFailureType=ex.GetType().Name;
+                            });
+                        }
+                        catch(OperationCanceledException){throw;}
+                        if(ceilingScoped.Count==0)continue;
+                        anyPatchParts=true;
+                        ceilingFootprintParts+=ceilingScoped.Count;
+                        foreach(var s in ceilingScoped)
+                        {
+                            pr.Report(n);
+                            var sb=SolidBox(s);
+                            if(!OverlapXY(sb,c.B))continue;
+                            double lo=sb.MinZ,hi=sb.MaxZ;
+                            if(o.ShowBelow&&lo<patch.BottomZ-tol)
+                            {
+                                var belowParts=CeilingFootprintRules.IsBelowUnderside(hi,patch.BottomZ,tol)
+                                    ? new List<Solid>{s}
+                                    : ClipToZRange(s,lo-U.Mm(1),patch.BottomZ-tol,()=>pr.Report(n),onVerticalClipFailure);
+                                foreach(var part in belowParts)
+                                {
+                                    var partBounds=SolidBox(part);
+                                    AddPart(c,cand,patch,part,partBounds,"below");
+                                    below++;
+                                }
+                            }
+
+                            bool touchesUnderside=CeilingFootprintRules.TouchesUnderside(lo,hi,patch.BottomZ,tol);
+                            var crossParts=new List<Solid>();
+                            if(lo<=patch.TopZ+tol&&hi>=patch.BottomZ-tol)
+                            {
+                                // Test only the owning solid and the local vertical interval of this face.
+                                var crossProbe=ClipToZRange(s,patch.BottomZ-tol,patch.TopZ+tol,()=>pr.Report(n),onVerticalClipFailure);
+                                foreach(var probe in crossProbe)
+                                {
+                                    int intersectionFailures=0;
+                                    crossParts.AddRange(IntersectCeilingSolids(probe,patch,()=>pr.Report(n),out intersectionFailures));
+                                    ceilingIntersectionFailures+=intersectionFailures;
+                                }
+                            }
+                            if(crossParts.Count==0&&touchesUnderside)
+                                crossParts=ClipToZRange(s,patch.BottomZ-tol,patch.BottomZ+tol,()=>pr.Report(n),onVerticalClipFailure);
+                            foreach(var part in crossParts)
                             {
                                 var partBounds=SolidBox(part);
-                                AddPart(c,cand,part,partBounds,"below");
-                                below++;
+                                AddPart(c,cand,patch,part,partBounds,"cross");
+                                cross++;
                             }
-                        }
 
-                        bool touchesUnderside=CeilingFootprintRules.TouchesUnderside(lo,hi,c.BottomZ,tol);
-                        var crossParts=new List<Solid>();
-                        if(lo<=c.TopZ+tol&&hi>=c.BottomZ-tol)
-                        {
-                            // Restrict Boolean tests to the measured ceiling thickness; unrelated
-                            // family geometry above the actual top face must not become a clash.
-                            var crossProbe=ClipToZRange(s,c.BottomZ-tol,c.TopZ+tol,()=>pr.Report(n));
-                            foreach(var probe in crossProbe)
+                            if(o.ShowAbove&&lo>patch.TopZ+tol&&CeilingFootprintRules.IsWithinAboveClearance(lo,patch.TopZ,mx,tol))
                             {
-                                int intersectionFailures=0;
-                                crossParts.AddRange(IntersectCeilingSolids(probe,c,()=>pr.Report(n),out intersectionFailures));
-                                ceilingIntersectionFailures+=intersectionFailures;
-                            }
-                        }
-                        if(crossParts.Count==0&&touchesUnderside)
-                            crossParts=ClipToZRange(s,c.BottomZ-tol,c.BottomZ+tol,()=>pr.Report(n));
-                        foreach(var part in crossParts)
-                        {
-                            var partBounds=SolidBox(part);
-                            AddPart(c,cand,part,partBounds,"cross");
-                            cross++;
-                        }
-
-                        if(o.ShowAbove&&lo>c.TopZ+tol&&CeilingFootprintRules.IsWithinAboveClearance(lo,c.TopZ,mx,tol))
-                        {
-                            var aboveParts=ClipToZRange(s,c.TopZ+tol,c.TopZ+mx,()=>pr.Report(n));
-                            foreach(var part in aboveParts)
-                            {
-                                var partBounds=SolidBox(part);
-                                AddPart(c,cand,part,partBounds,"above");
-                                above++;
+                                var aboveParts=ClipToZRange(s,patch.TopZ+tol,patch.TopZ+mx,()=>pr.Report(n),onVerticalClipFailure);
+                                foreach(var part in aboveParts)
+                                {
+                                    var partBounds=SolidBox(part);
+                                    AddPart(c,cand,patch,part,partBounds,"above");
+                                    above++;
+                                }
                             }
                         }
                     }
+                    if(!anyPatchParts)ceilingScopeSkipped++;
                 }
             }
             diagnostics?.Metric("geometry_ms", geometryTimer.ElapsedMilliseconds);
@@ -1001,19 +1047,24 @@ namespace PBCord
             diagnostics?.Metric("ceiling_fallback_limit_skipped",ceilingFallbackLimitSkipped);
             diagnostics?.Metric("ceiling_footprint_parts",ceilingFootprintParts);
             diagnostics?.Metric("ceiling_intersection_failures",ceilingIntersectionFailures);
+            diagnostics?.Metric("ceiling_vertical_clip_failures",ceilingVerticalClipFailures);
+            diagnostics?.Metric("ceiling_footprint_clip_failures",ceilingFootprintClipFailures);
             log.Add($"Отбор по габаритам потолков: обычных кандидатов — {ceilingBroadPhaseCandidates}; резервная геометрическая проверка для потолков — {ceilingFallbackTargets}, просмотрено элементов — {ceilingFallbackCandidates}, геометрически пересекают габариты — {ceilingFallbackBoundsMatches}, не пересекают — {ceilingFallbackBoundsRejected}; пропущено из-за лимита кандидатов — {ceilingFallbackLimitSkipped}; частей после фактического контура — {ceilingFootprintParts}.");
             if(o.ExcludeFloorGeometry)log.Add($"Пол АР: полностью исключено {floorExcluded}, частично обрезано {floorTrimmed} элементов.");
             if(o.UseRoomFilter)log.Add($"Вне выбранных помещений пропущено сопоставлений: {roomSkipped}.");
             log.Add($"За фактической проекцией нижней поверхности потолка пропущено сопоставлений: {ceilingScopeSkipped}.");
             if(ceilingIntersectionFailures>0)log.Add($"Не удалось точно проверить пересечение с телом потолка: {ceilingIntersectionFailures}; такие элементы не классифицированы как пересекающие потолок.");
+            if(ceilingVerticalClipFailures>0||ceilingFootprintClipFailures>0)
+                log.Add($"Геометрические операции не удались для отдельных участков: вертикальная обрезка — {ceilingVerticalClipFailures}, контур потолка — {ceilingFootprintClipFailures} (тип первой ошибки: {clipFailureType}). Эти участки пропущены, проверка продолжена.");
             log.Add($"Геометрическая проверка: {geometryTimer.ElapsedMilliseconds} мс; кэш тел: {solCache.Count} элементов.");
             void AddPart(AbCeil cz, (Element e, AbSource src, Transform tr, Box hb, XYZ axis, string kind, (int source, int instance) slot) cand,
-                         Solid s, Box sb, string rel)
+                         AbCeilingPatch patch, Solid s, Box sb, string rel)
             {
                 cz.Parts.Add(new AbPart
                 {
                     Src = cand.src, Id = cand.e.Id, Category = cand.e.Category?.Name ?? "", Solid = s, Axis = cand.axis,
-                    MinZ = sb.MinZ, MaxZ = sb.MaxZ, Rel = rel, ByCeiling = cz,
+                    MinZ = sb.MinZ, MaxZ = sb.MaxZ, CeilingBottomZ=patch.BottomZ, CeilingTopZ=patch.TopZ,
+                    Rel = rel, ByCeiling = cz,
                     Point = new XYZ((sb.MinX + sb.MaxX) / 2, (sb.MinY + sb.MaxY) / 2, sb.MinZ)
                 });
                 if (rel != "above") cz.Models.Add(cand.kind);
@@ -1064,7 +1115,7 @@ namespace PBCord
 
             string Suffix(AbPart p)
             {
-                if (p.Rel == "above") return " · над потолком " + U.ToMm(p.MinZ - p.ByCeiling.TopZ).ToString("0", ru) + " мм";
+                if (p.Rel == "above") return " · над потолком " + U.ToMm(p.MinZ - p.CeilingTopZ).ToString("0", ru) + " мм";
                 if (p.Rel == "cross") return " · проходит сквозь потолок";
                 return "";
             }
@@ -1107,7 +1158,7 @@ namespace PBCord
             {
                 Text = text, End = p.Point, MinZ = p.MinZ, Kind = p.Rel,
                 Key = models + "#" + p.Id.Value.ToString(CultureInfo.InvariantCulture),
-                Value = p.Rel == "above" ? U.ToMm(p.MinZ - p.ByCeiling.TopZ) : 0
+                Value = p.Rel == "above" ? U.ToMm(p.MinZ - p.CeilingTopZ) : 0
             };
 
             // один элемент — одна марка: приоритет нижней части, затем — над потолком
@@ -1512,9 +1563,10 @@ namespace PBCord
                 foreach(var tr in src.Transforms)
                 {
                     pr.Report(0);var box=Box.FromBoundingBox(bb,tr);
-                    var matching=ceilings.Where(c=>OverlapXY(c.B,box)&&box.MinZ<=c.BottomZ+tol&&box.MaxZ>=c.BottomZ-tol).ToList();
+                    var matching=ceilings.SelectMany(c=>c.Patches)
+                        .Where(p=>OverlapXY(p.B,box)&&box.MinZ<=p.BottomZ+tol&&box.MaxZ>=p.BottomZ-tol).ToList();
                     if(matching.Count==0)continue;
-                    double maxTop=matching.Max(c=>c.TopZ)+U.Mm(Math.Max(0,o.GapMm))+tol;
+                    double maxTop=matching.Max(p=>p.TopZ)+U.Mm(Math.Max(0,o.GapMm))+tol;
                     // The room footprint is projected upwards only to the relevant ceiling/gap range.
                     // Geometry stays in host coordinates; no room-name or centre-point heuristic.
                     var segments=room.GetBoundarySegments(new SpatialElementBoundaryOptions());
@@ -1579,34 +1631,25 @@ namespace PBCord
             return result;
         }
 
-        /// <summary>Retains only the parts of engineering solids inside the actual ceiling footprint.</summary>
-        static List<Solid> ClipToCeilingFootprints(List<Solid> bodies,List<Solid> footprints,Action checkpoint)
+        /// <summary>Retains only body portions inside one actual underside-face footprint.</summary>
+        static List<Solid> ClipToCeilingFootprint(List<Solid> bodies,AbCeilingPatch patch,Action checkpoint,Action<Exception> geometryError)
         {
             var result=new List<Solid>();
+            if(patch?.Coverage==null)return result;
+            var mask=patch.Coverage;
+            var maskBox=SolidBox(mask);
             foreach(var body in bodies)
             {
                 checkpoint();
                 var bodyBox=SolidBox(body);
-                var remaining=new List<Solid>{body};
-                foreach(var mask in footprints)
+                if(!OverlapXY(bodyBox,patch.B)||!OverlapXYZ(bodyBox,maskBox))continue;
+                try
                 {
-                    checkpoint();
-                    var maskBox=SolidBox(mask);
-                    if(!OverlapXY(bodyBox,maskBox))continue;
-                    var next=new List<Solid>();
-                    foreach(var piece in remaining)
-                    {
-                        checkpoint();
-                        if(!OverlapXYZ(SolidBox(piece),maskBox)){next.Add(piece);continue;}
-                        var intersection=BooleanOperationsUtils.ExecuteBooleanOperation(piece,mask,BooleanOperationsType.Intersect);
-                        if(!HasVolume(intersection)){next.Add(piece);continue;}
-                        result.AddRange(Pieces(intersection));
-                        if(intersection.Volume<piece.Volume-1e-9)
-                            next.AddRange(Pieces(BooleanOperationsUtils.ExecuteBooleanOperation(piece,mask,BooleanOperationsType.Difference)));
-                    }
-                    remaining=next;
-                    if(remaining.Count==0)break;
+                    var intersection=BooleanOperationsUtils.ExecuteBooleanOperation(body,mask,BooleanOperationsType.Intersect);
+                    if(HasVolume(intersection))result.AddRange(Pieces(intersection));
                 }
+                catch(OperationCanceledException){throw;}
+                catch(Exception ex){geometryError?.Invoke(ex);}
             }
             return result;
         }

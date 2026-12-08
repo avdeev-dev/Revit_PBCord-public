@@ -64,13 +64,20 @@ ceiling_form = (root/'src/Core/CeilingSpace/AbCeilingForm.cs').read_text(encodin
 ceiling_rules = (root/'src/Core/CeilingSpace/CeilingFootprintRules.cs').read_text(encoding='utf-8-sig')
 assert 'CeilingFootprints(sol, coverageMinZ, coverageMaxZ,' in ceiling_service
 assert 'CeilingFootprintRules.IsUndersideFace(f.FaceNormal.Z)' in ceiling_service
+assert 'ShouldUseLowestHorizontalFallback(HasVolume(solid),horizontal.Count,undersides.Count)' in ceiling_service
 assert 'FindCeilingTopZ(' in ceiling_service
-assert 'IsBelowUnderside(hi,c.BottomZ,tol)' in ceiling_service
-assert 'TouchesUnderside(lo,hi,c.BottomZ,tol)' in ceiling_service
-assert 'ClipToZRange(' in ceiling_service
-assert 'IntersectCeilingSolids(probe,c' in ceiling_service
-assert 'ClipToZRange(s,c.BottomZ-tol,c.TopZ+tol' in ceiling_service
-assert 'IsWithinAboveClearance(lo,c.TopZ,mx,tol)' in ceiling_service
+assert 'List<AbCeilingPatch> CeilingFootprints(' in ceiling_service
+assert 'Patches = patches' in ceiling_service
+assert 'patch.BottomZ' in ceiling_service and 'patch.TopZ' in ceiling_service
+assert 'ClipToCeilingFootprint(scoped,patch' in ceiling_service
+assert 'IntersectCeilingSolids(probe,patch' in ceiling_service
+assert 'ClipToZRange(s,patch.BottomZ-tol,patch.TopZ+tol' in ceiling_service
+assert 'IsWithinAboveClearance(lo,patch.TopZ,mx,tol)' in ceiling_service
+assert 'BooleanOperationsUtils.CutWithHalfSpace' in ceiling_service
+assert 'ceilingVerticalClipFailures' in ceiling_service
+assert 'ceilingFootprintClipFailures' in ceiling_service
+assert 'CeilingTopZ=patch.TopZ' in ceiling_service
+assert 'p.CeilingTopZ' in ceiling_service
 assert 'CeilingBoundingRectangle(' not in ceiling_service
 assert 'UseCeilingBoundingRectangle' not in ceiling_service
 assert '_cbCeilingRect' not in ceiling_form
