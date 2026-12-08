@@ -559,9 +559,10 @@ namespace PBCord
                     if (!CeilingFootprintRules.ShouldAnalyze(true, coverage.Count))
                     { noFootprint++; continue; }
 
-                    Box coverageBox = SolidBox(coverage[0]);
-                    foreach (var mask in coverage.Skip(1)) coverageBox = Union(coverageBox, SolidBox(mask));
-                    res.Add(new AbCeil { Target = e, Solids = sol, Coverage = coverage, B = coverageBox, LevelZ = hb.MaxZ, BottomZ = lo, TopZ = hi });
+                    // The generated footprint prisms are reserved for exact clipping only.
+                    // Broad-phase bounds must remain the original ceiling element bounds in host
+                    // coordinates, matching the proven 0.7.8 candidate-selection path.
+                    res.Add(new AbCeil { Target = e, Solids = sol, Coverage = coverage, B = hb, LevelZ = hb.MaxZ, BottomZ = lo, TopZ = hi });
                 }
             }
 
@@ -658,6 +659,7 @@ namespace PBCord
             long cacheHits=0, cacheMisses=0, cacheRefs=0;
             pr.Phase("Проверка зазоров у потолков…", res.Count);
             int n = 0, below = 0, above = 0, cross = 0, noBody = 0, floorExcluded=0, floorTrimmed=0, roomSkipped=0, ceilingScopeSkipped=0;
+            int ceilingBroadPhaseCandidates = 0, ceilingFootprintParts = 0;
             foreach (var c in res)
             {
                 pr.Report(++n);
@@ -676,6 +678,7 @@ namespace PBCord
                             if (!seen.Add(key)) continue;
                             // элемент целиком выше верхней грани потолка и дальше зазора — не наш случай
                             if (cand.hb.MinZ > c.TopZ + mx) continue;
+                            ceilingBroadPhaseCandidates++;
                             if (!solCache.TryGetValue(key, out var sols))
                             {
                                 cacheMisses++;
@@ -709,6 +712,7 @@ namespace PBCord
                             catch(OperationCanceledException){throw;}
                             catch(Exception ex){throw new InvalidOperationException($"Не удалось ограничить геометрию элемента {cand.e.Id.Value} фактическим контуром потолка {c.Target.Id.Value}. Проверка отменена, прежние результаты сохранены.",ex);}
                             if(ceilingScoped.Count==0){ceilingScopeSkipped++;continue;}
+                            ceilingFootprintParts += ceilingScoped.Count;
                             foreach (var s in ceilingScoped)
                             {
                                 pr.Report(n);
@@ -747,6 +751,9 @@ namespace PBCord
             diagnostics?.Metric("floor_trimmed",floorTrimmed);
             diagnostics?.Metric("room_skipped",roomSkipped);
             diagnostics?.Metric("ceiling_scope_skipped",ceilingScopeSkipped);
+            diagnostics?.Metric("ceiling_broadphase_candidates",ceilingBroadPhaseCandidates);
+            diagnostics?.Metric("ceiling_footprint_parts",ceilingFootprintParts);
+            log.Add($"Отбор по габаритам потолков: кандидатов — {ceilingBroadPhaseCandidates}; частей после проверки фактического контура — {ceilingFootprintParts}.");
             if(o.ExcludeFloorGeometry)log.Add($"Пол АР: полностью исключено {floorExcluded}, частично обрезано {floorTrimmed} элементов.");
             if(o.UseRoomFilter)log.Add($"Вне выбранных помещений пропущено сопоставлений: {roomSkipped}.");
             log.Add($"За фактическим контуром потолка пропущено сопоставлений: {ceilingScopeSkipped}.");
