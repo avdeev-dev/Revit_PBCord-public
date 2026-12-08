@@ -717,13 +717,14 @@ namespace PBCord
 
                     // Broad phase is deliberately conservative; exact Boolean clipping below uses
                     // only the underside face loops, never the element AABB or upper-face projection.
-                    Box coverageBox=SolidBox(coverage[0]);
-                    foreach(var mask in coverage.Skip(1))coverageBox=Union(coverageBox,SolidBox(mask));
-                    Box searchBounds=Union(hb,coverageBox);
+                    Box coverageBox = SolidBox(coverage[0]);
+                    foreach (var mask in coverage.Skip(1))
+                        coverageBox = Union(coverageBox, SolidBox(mask));
+                    Box searchBounds = Union(hb, coverageBox);
                     res.Add(new AbCeil
                     {
-                        Target=e,Solids=sol,SolidBounds=solidBounds,Coverage=coverage,B=searchBounds,
-                        LevelZ=hb.MaxZ,BottomZ=undersideZ,TopZ=ceilingTopZ
+                        Target = e, Solids = sol, SolidBounds = solidBounds, Coverage = coverage, B = searchBounds,
+                        LevelZ = hb.MaxZ, BottomZ = undersideZ, TopZ = ceilingTopZ
                     });
                 }
             }

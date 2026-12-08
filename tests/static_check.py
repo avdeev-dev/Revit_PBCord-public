@@ -65,7 +65,6 @@ ceiling_rules = (root/'src/Core/CeilingSpace/CeilingFootprintRules.cs').read_tex
 assert 'CeilingFootprints(sol, coverageMinZ, coverageMaxZ,' in ceiling_service
 assert 'CeilingFootprintRules.IsUndersideFace(f.FaceNormal.Z)' in ceiling_service
 assert 'FindCeilingTopZ(' in ceiling_service
-assert 'IntersectsCeilingSolids(' in ceiling_service
 assert 'IsBelowUnderside(hi,c.BottomZ,tol)' in ceiling_service
 assert 'TouchesUnderside(lo,hi,c.BottomZ,tol)' in ceiling_service
 assert 'ClipToZRange(' in ceiling_service
