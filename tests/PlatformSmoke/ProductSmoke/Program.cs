@@ -16,6 +16,13 @@ static class Program {
  }
  static void Main(){
   ViewStateTests.Run();
+  Check(CeilingFootprintRules.IsValidRectangle(0,0,10,5), "accept valid rectangular ceiling bounds");
+  Check(!CeilingFootprintRules.IsValidRectangle(0,0,0,5), "reject zero-width ceiling bounds");
+  Check(!CeilingFootprintRules.IsValidRectangle(0,0,10,0), "reject zero-height ceiling bounds");
+  Check(!CeilingFootprintRules.IsValidRectangle(double.NaN,0,10,5), "reject NaN ceiling bounds");
+  Check(!CeilingFootprintRules.IsValidRectangle(0,0,double.PositiveInfinity,5), "reject infinite ceiling bounds");
+  Check(CeilingFootprintRules.ShouldAnalyze(true,1), "rectangle scope can be checked without a ceiling Solid");
+  Check(!CeilingFootprintRules.ShouldAnalyze(false,1), "reject scope without a valid geometry or bounds source");
   var localPlanRegion = new (double X, double Y)[] { (0,0), (10,0), (10,10), (0,10) };
   Check(PlanRegionScopeRules.AllowsOutsideParentRange(true,true), "allow MEP outside parent range inside local Plan Region");
   Check(!PlanRegionScopeRules.AllowsOutsideParentRange(false,true), "reject outside parent range when Plan Region scope is disabled");

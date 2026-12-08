@@ -28,7 +28,7 @@ namespace PBCord
         readonly WFAS.UI.WorksetSelectionState _lbWs = new WFAS.UI.WorksetSelectionState();
         SettingsText _tbMask;
         SettingsButton _btnCeilColor, _btnCeilLevels, _btnRoomGroups;
-        SettingsToggle _cbExcludeFloor, _cbUseRooms;
+        SettingsToggle _cbExcludeFloor, _cbUseRooms, _cbCeilingRect;
         readonly HashSet<string> _roomNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         readonly DialogMemo<DB.Document,List<(string name,int count)>> _rooms = new DialogMemo<DB.Document,List<(string,int)>>();
         SettingsToggle _cbBelow, _cbAbove, _cbPaint, _cbPaintCeil, _cbDelete, _cbSkipVert, _cbVisible, _cbSpread, _cbLight;
@@ -97,12 +97,17 @@ namespace PBCord
             _btnCeilLevels = new SettingsButton { Action = SettingsAction.PickLevels, Left = 10, Top = 56, Width = 164, Height = 26, Text = "Уровни: все…" };
 
             g1.Controls.Add(_btnCeilLevels);
+            _cbCeilingRect = new SettingsToggle
+            {
+                Text = "Проверять по прямоугольным габаритам потолка",
+                Left = 10, Top = 92, Width = 620, Checked = false
+            };
+            g1.Controls.Add(_cbCeilingRect);
             g1.Controls.Add(new SettingsLabel
             {
-                Left = 10, Top = 92, Width = 620, Height = 46, ForeColor = SystemColors.GrayText,
-                Text = "Потолки берутся из связи АР (категория — «Потолки» или «Перекрытия», если потолок сделан перекрытием). " +
-                       "«Под потолком» — элемент ниже НИЖНЕЙ грани потолка там, где потолок сверху есть; " +
-                       "«над потолком» — элемент выше него с зазором меньше заданного."
+                Left = 10, Top = 116, Width = 620, Height = 30, ForeColor = SystemColors.GrayText,
+                Text = "По умолчанию используется фактический контур. Прямоугольный режим охватывает всю область XY; " +
+                       "если геометрия недоступна, используются габариты элемента Revit."
             });
             _cmbCeilLink.SelectedIndexChanged += (o, e) => LoadCeilCategories();
             _cmbCeilCat.SelectedIndexChanged += (o, e) => LoadCeilWorksets(null);
@@ -427,6 +432,7 @@ namespace PBCord
                 CeilingLink = CeilSource.Key, CeilingCategoryId = cat.Id, CeilingCategoryName = cat.Name,
                 CeilingWorkset = WsName(_cmbCeilWs),
                 CeilingLevels = new HashSet<string>(_ceilLevelSel),
+                UseCeilingBoundingRectangle = _cbCeilingRect.Checked,
                 ShowBelow = _cbBelow.Checked, ShowAbove = _cbAbove.Checked, GapMm = (double)_nGap.Value,
                 Categories = cats,
                 ExcludedWorksets = _lbWs.Excluded(),
@@ -492,6 +498,7 @@ namespace PBCord
 
             _cbBelow.Checked = S("Below", "1") == "1";
             _cbAbove.Checked = S("Above", "0") == "1";
+            _cbCeilingRect.Checked = S("CeilRect", "0") == "1";
             _nGap.Enabled = _cbAbove.Checked;
             if (decimal.TryParse(S("Gap", "50"), NumberStyles.Float, CultureInfo.InvariantCulture, out var gap))
                 _nGap.Value = Math.Max(_nGap.Minimum, Math.Min(_nGap.Maximum, gap));
@@ -557,6 +564,7 @@ namespace PBCord
                 sb.AppendLine("CeilCat\t" + T(catName));
                 sb.AppendLine("CeilWs\t" + T(o.CeilingWorkset));
                 sb.AppendLine("CeilLevels\t" + T(string.Join("|", o.CeilingLevels)));
+                sb.AppendLine("CeilRect\t" + (o.UseCeilingBoundingRectangle ? 1 : 0));
                 sb.AppendLine("Below\t" + (o.ShowBelow ? 1 : 0));
                 sb.AppendLine("Above\t" + (o.ShowAbove ? 1 : 0));
                 sb.AppendLine("Gap\t" + o.GapMm.ToString(CultureInfo.InvariantCulture));

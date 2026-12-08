@@ -63,3 +63,22 @@ The 0.7.17 user run was blocked before analysis by the floor-source form validat
 
 ## 0.7.19 — retain surface-only ceiling geometry and recover missed AABB candidates
 The 0.7.17 field diagnostic (captured before the 0.7.18 floor-settings correction) reported 19 visible ceiling-category elements, only 4 geometry-backed targets, 611 view-filtered MEP candidates, and zero per-ceiling AABB candidates. The floor model contained 129 volumetric elements, but floor subtraction did not run on any MEP body because candidate selection stopped before solid extraction. The source audit found that ceiling geometry collection discarded every Solid with volume <= 1e-9 even when it contained valid planar faces, and that the per-ceiling broad phase relied exclusively on element bounding boxes. 0.7.19 retains face-bearing surface solids for ceiling footprint extraction (without changing the volume-only MEP/floor path), records horizontal-face/footprint extraction counts, and adds a bounded fallback: only when a ceiling's AABB query returns no candidates and the already view-filtered candidate pool contains no more than 5,000 elements, inspect the pool using actual transformed MEP solid bounds before exact Boolean clipping to the modeled ceiling footprint. Floor-grid lookup now uses actual solid bounds. The fallback never substitutes a rectangular ceiling bounding box for the real footprint and does not request non-visible subgeometry. Pure policy tests and static guards cover the new selection rules and the fallback limit. Revit 2024–2027 CI and live Revit/model acceptance are required; no Stable publication.
+
+
+## 0.7.20 — integrate 0.7.16–0.7.19 fixes and add optional rectangular scope
+The unified-development candidate integrates the reviewed 0.7.19 source while preserving the 0.7.16 broad-phase restoration, 0.7.17 local Plan Region MEP visibility, 0.7.18 optional AR floor subtraction and 0.7.19 surface-only ceiling geometry plus bounded actual-solid fallback. Linked source-document collection and linked Element handling remain unchanged.
+
+The dialog adds **«Проверять по прямоугольным габаритам потолка»**, off by default. When off, the existing actual horizontal face-loop footprints remain the only clipping scope. When on, each ceiling gets an axis-aligned XY rectangle from the union of its transformed Solid bounds. If no usable Solid bounds exist, the transformed Revit element BoundingBox is used as a fallback; a valid bbox-only ceiling can therefore become a check target. The rectangle is extruded through the same vertical analysis range and MEP geometry is still Boolean-clipped to that mask before classification, fills and labels. The ceiling fill itself continues to use only available actual ceiling geometry; no synthetic ceiling solid or fill is created for bbox-only ceilings.
+
+The setting is persisted as `CeilRect`; profiles without this key keep the default actual-contour mode. Diagnostics identify the active mode, rectangle masks, bbox-only targets, element-BoundingBox fallbacks, invalid/missing bounds and rectangle-construction failures.
+
+### Required live acceptance
+1. Default/off: a nonrectangular ceiling continues to clip MEP geometry, labels and fills to its actual horizontal face contour; nothing outside the contour is reported.
+2. On: an MEP element inside the ceiling's rectangular XY bounds but outside its actual contour is reported; an element outside the rectangle is not reported.
+3. A ceiling with no usable Solid but a valid Revit element BoundingBox is checked only in rectangle mode; no fabricated ceiling fill is created.
+4. Multiple/disjoint solids, rotated or mirrored linked instances, local Plan Regions at different elevations, selected-area mode, AR floor exclusion and room filtering preserve their existing behavior.
+5. The toggle survives dialog reopen; old settings without `CeilRect` default to off.
+6. Degenerate, non-finite or missing bounds are rejected and diagnosed without aborting checks for other ceilings.
+7. Compare runtime and memory on a representative model and inspect the actual clipped MEP solids, not only the number of broad-phase candidates.
+
+This is a source candidate on `dev/unified-development-2.0`, not a release. Four-year CI and practical Revit/model acceptance are required; no Alpha/Stable publication or main promotion is implied.

@@ -3,3 +3,7 @@
 Bootstrap 2.1.0 uses a separate %LOCALAPPDATA%/WFAS/Update21 product/year store. Install or migrate the paired Bootstrap/Loader with Revit closed; retain the Update2 store and never mix Bootstrap hashes. The GitHub source reads the canonical descriptor from `wfas-update-catalog/catalog/Alpha/Revit{year}/latest.txt`, then verifies the matching published GitHub Release, tag commit, asset digest and package identity before installation. Folder remains an explicitly configured, trusted read-only source.
 
 The `dev/update-2.1` branch builds review candidates only. Promotion to `alpha` triggers the four-year build; only after all four jobs pass does the publish job validate and publish the exact core-only Update 2.1 package and update Alpha catalog pointers for Revit 2024–2027. Stable branch and Stable catalog are not modified. Alpha installation still requires the user's explicit approval in WFAS Update. CI and package verification do not replace live Revit acceptance. Real SMB and live Revit acceptance remain pending.
+
+
+## Unified-development 0.7.20 transition baseline
+The unified candidate uses the successful 0.7.19 Alpha Folder-source artifacts pinned in `tools/update2/ceiling-folder/baseline.json` as the exact previous package for building the 0.7.20 Folder-source candidate. This is a migration bridge for an already installed 0.7.19 Alpha updater, not a branch promotion or a Stable release. The baseline commit, workflow run, per-year artifact IDs and SHA-256 digests are pinned; the build verifies each value before producing the next package.

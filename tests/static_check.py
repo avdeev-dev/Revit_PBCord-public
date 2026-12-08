@@ -59,3 +59,17 @@ assert 'GeometryFallbackCandidateLimit = 5000' in rules
 assert 'SolidsBox(sols)' in ceiling_service
 assert 'CeilingFootprints(sol, coverageMinZ, coverageMaxZ,' in ceiling_service
 print('PASS: ceiling surfaces without volume are retained; zero-result AABB queries trigger an actual-solid fallback.')
+
+ceiling_form = (root/'src/Core/CeilingSpace/AbCeilingForm.cs').read_text(encoding='utf-8-sig')
+ceiling_rules = (root/'src/Core/CeilingSpace/CeilingFootprintRules.cs').read_text(encoding='utf-8-sig')
+assert 'UseCeilingBoundingRectangle' in ceiling_service
+assert 'CeilingBoundingRectangle(' in ceiling_service
+assert 'CeilingFootprintRules.IsValidRectangle' in ceiling_service
+assert 'CeilingFootprints(sol, coverageMinZ, coverageMaxZ,' in ceiling_service
+assert 'UseCeilingBoundingRectangle = _cbCeilingRect.Checked' in ceiling_form
+assert '_cbCeilingRect.Checked = S("CeilRect", "0") == "1"' in ceiling_form
+assert 'CeilRect\\t' in ceiling_form
+assert 'Checked = false' in ceiling_form
+assert 'IsValidRectangle' in ceiling_rules
+assert 'rectangleBounds=hb' in ceiling_service
+print('PASS: opt-in rectangular ceiling scope, actual-contour default, element-bounds fallback, and persistent setting.')
