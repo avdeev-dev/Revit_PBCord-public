@@ -1,26 +1,26 @@
 {
   "repository": "avdeev-dev/Revit_PBCord-public",
-  "commit": "bf0d664d6ed1e0e2d4511519f4746ddab13235ec",
-  "run": 48015911652,
-  "version": "0.7.15",
-  "next": "0.7.16",
+  "commit": "5a9ee32569be4acbd3da8fec2d860c8c033335fd",
+  "run": 48020669554,
+  "version": "0.7.16",
+  "next": "0.7.17",
   "loaderVersion": "0.7.5",
   "artifacts": {
     "2024": {
-      "id": 16147259581,
-      "digest": "sha256:35613e8330cbe32f76dd72e39ba767b0ff0a0de9e59abf820fa2ce960927e6bd"
+      "id": 16148339786,
+      "digest": "sha256:84d0dd432f6030fa1f3e92694ddd95ec93eafc609a0ec534cbef8a6b8202c15c"
     },
     "2025": {
-      "id": 16146169537,
-      "digest": "sha256:8674e5ffaf16ccd4116375bea4d1c40913fb121ed5bd0636f12d1fb0b748d45d"
+      "id": 16150110942,
+      "digest": "sha256:0f42e308ef1c917aefe9d04ee980b3cf4610dd161792ac6b78601f6a45812b74"
     },
     "2026": {
-      "id": 16148166379,
-      "digest": "sha256:f0be47e6a480000826e324487fd88fa8faf20f61a615d71a236ffe690743fe24"
+      "id": 16150300930,
+      "digest": "sha256:325cf367c4524265d15b8f349ee968b39188de44263ecaef7886daf5845a6645"
     },
     "2027": {
-      "id": 16147259838,
-      "digest": "sha256:561d98e493d3f41cdad1731c9e58266bccba0aaf5e85d0015653195204615790"
+      "id": 16150485262,
+      "digest": "sha256:cececd83e6ecb67c6c19352681010bd94bbcbdc932f203012ebcd06394d0199c"
     }
   }
 }
