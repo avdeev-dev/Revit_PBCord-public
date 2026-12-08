@@ -319,30 +319,38 @@ namespace PBCord
 
                 if (view is ViewPlan)
                 {
-                    foreach (Element planRegion in PlanRegionUtil.RegionsInView(doc, view))
+                    try
                     {
-                        Sketch sketch = PlanRegionUtil.FindSketch(doc, planRegion);
-                        if (sketch == null) continue;
-                        foreach (CurveArray curveArray in sketch.Profile)
+                        foreach (Element planRegion in PlanRegionUtil.RegionsInView(doc, view))
                         {
-                            var polygon = new List<(double X, double Y)>();
-                            foreach (Curve curve in curveArray)
+                            try
                             {
-                                foreach (XYZ point in curve.Tessellate())
+                                Sketch sketch = PlanRegionUtil.FindSketch(doc, planRegion);
+                                if (sketch == null) continue;
+                                foreach (CurveArray curveArray in sketch.Profile)
                                 {
-                                    if (polygon.Count == 0 ||
-                                        Math.Abs(polygon[polygon.Count - 1].X - point.X) > 1e-8 ||
-                                        Math.Abs(polygon[polygon.Count - 1].Y - point.Y) > 1e-8)
-                                        polygon.Add((point.X, point.Y));
+                                    var polygon = new List<(double X, double Y)>();
+                                    foreach (Curve curve in curveArray)
+                                    {
+                                        foreach (XYZ point in curve.Tessellate())
+                                        {
+                                            if (polygon.Count == 0 ||
+                                                Math.Abs(polygon[polygon.Count - 1].X - point.X) > 1e-8 ||
+                                                Math.Abs(polygon[polygon.Count - 1].Y - point.Y) > 1e-8)
+                                                polygon.Add((point.X, point.Y));
+                                        }
+                                    }
+                                    if (polygon.Count > 1 &&
+                                        Math.Abs(polygon[0].X - polygon[polygon.Count - 1].X) <= 1e-8 &&
+                                        Math.Abs(polygon[0].Y - polygon[polygon.Count - 1].Y) <= 1e-8)
+                                        polygon.RemoveAt(polygon.Count - 1);
+                                    if (polygon.Count >= 3) _planRegions.Add(polygon);
                                 }
                             }
-                            if (polygon.Count > 1 &&
-                                Math.Abs(polygon[0].X - polygon[polygon.Count - 1].X) <= 1e-8 &&
-                                Math.Abs(polygon[0].Y - polygon[polygon.Count - 1].Y) <= 1e-8)
-                                polygon.RemoveAt(polygon.Count - 1);
-                            if (polygon.Count >= 3) _planRegions.Add(polygon);
+                            catch { }
                         }
                     }
+                    catch { _planRegions.Clear(); }
                 }
 
                 foreach (var currentView in _views)
