@@ -40,6 +40,16 @@ namespace PBCord
             Math.Max(viewMaxZ,ceilingMaxZ+Math.Max(0,gap));
     }
 
+    /// <summary>Geometry collection and broad-phase recovery policies for modeled ceilings.</summary>
+    internal static class CeilingGeometryRules
+    {
+        internal static bool ShouldKeepSolid(bool hasFaces, bool hasVolume, bool allowSurfaceGeometry) =>
+            hasFaces && (hasVolume || allowSurfaceGeometry);
+
+        internal static bool ShouldUseGeometryFallback(int indexedCandidates, int candidatePoolCount) =>
+            indexedCandidates == 0 && candidatePoolCount > 0;
+    }
+
     /// <summary>Safe defaults and migration policy for the optional AR floor scope.</summary>
     internal static class FloorScopeRules
     {
