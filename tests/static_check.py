@@ -78,6 +78,13 @@ assert 'ceilingVerticalClipFailures' in ceiling_service
 assert 'ceilingFootprintClipFailures' in ceiling_service
 assert 'CeilingTopZ=patch.TopZ' in ceiling_service
 assert 'p.CeilingTopZ' in ceiling_service
+assert 'CollectStructuralSlabs' in ceiling_service and 'FloorBottomAbove' in ceiling_service
+assert 'LabelArFloorHeight' in ceiling_service and 'LabelCeilingGap' in ceiling_service and 'LabelKrSlabHeight' in ceiling_service
+assert 'OwnedFilledRegionIds(doc, v)' in ceiling_service and 'public static int ClearOld' in ceiling_service
+assert 'ShouldClearOldResults' in ceiling_rules
+assert 'HeightAboveBase' in ceiling_rules and 'SignedCeilingGap' in ceiling_rules
+assert '_cbLabelArFloor' in ceiling_form and '_cbLabelCeilingGap' in ceiling_form and '_cbLabelKrSlab' in ceiling_form
+assert 'KrCategoryId' in ceiling_form and 'KrWorkset' in ceiling_form
 assert 'CeilingBoundingRectangle(' not in ceiling_service
 assert 'UseCeilingBoundingRectangle' not in ceiling_service
 assert '_cbCeilingRect' not in ceiling_form
@@ -105,6 +112,6 @@ assert 'PBCord-Update21-Folder-0.7.20-Revit' in (root/'.github/workflows/unified
 baseline_19 = (root/'tools/update2/ceiling-folder/baseline.json').read_text(encoding='utf-8-sig')
 baseline_17 = (root/'tools/update2/ceiling-folder/baseline-0.7.17.json').read_text(encoding='utf-8-sig')
 baseline_20 = (root/'tools/update2/ceiling-folder/baseline-0.7.20.json').read_text(encoding='utf-8-sig')
-assert '"next": "0.7.22"' in baseline_19
-assert '"next": "0.7.22"' in baseline_17
-assert '"next": "0.7.22"' in baseline_20
+assert '"next": "0.7.23"' in baseline_19
+assert '"next": "0.7.23"' in baseline_17
+assert '"next": "0.7.23"' in baseline_20

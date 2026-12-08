@@ -50,9 +50,13 @@ namespace PBCord
         public bool SpreadLabels = true;
         public bool LightGraphics = true;
         public int HeightFrom;                 // 0 — от уровня; 1 — от перекрытия АР (нет — от уровня); 2 — только от перекрытия
+        public bool LabelArFloorHeight;
+        public bool LabelCeilingGap = true;
+        public bool LabelKrSlabHeight;
         public string FloorWorkset = "";
         public string FloorLink = "", RoomLink = "";
-        public long FloorCategoryId;
+        public string KrLink = "", KrWorkset = "";
+        public long FloorCategoryId, KrCategoryId;
         public bool ExcludeFloorGeometry, UseRoomFilter;
         public HashSet<string> RoomNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         public bool AreaMode;
@@ -1095,14 +1099,35 @@ namespace PBCord
             var res = new List<AbLabel>();
             var ru = CultureInfo.GetCultureInfo("ru-RU");
             var levels = Levels(doc, o);
-            var floors = o.HeightFrom > 0 ? CollectFloors(o,sources,log,progress) : new List<AbFloor>();
+            var floors = o.HeightFrom > 0 || o.LabelArFloorHeight ? CollectFloors(o, sources, log, progress) : new List<AbFloor>();
+            var krSlabs = o.LabelKrSlabHeight ? CollectStructuralSlabs(o, sources, log, progress) : new List<AbFloor>();
             int fromFloor = 0, fromLevel = 0, noBase = 0;
+            var arFloorTops = new Dictionary<AbPart, double?>();
+            var krSlabBottoms = new Dictionary<AbPart, double?>();
 
+            double? ArFloorTop(AbPart p)
+            {
+                if (!arFloorTops.TryGetValue(p, out var value))
+                {
+                    value = floors.Count > 0 ? FloorTopBelow(floors, p.Point.X, p.Point.Y, p.MinZ) : (double?)null;
+                    arFloorTops[p] = value;
+                }
+                return value;
+            }
+            double? KrSlabBottom(AbPart p)
+            {
+                if (!krSlabBottoms.TryGetValue(p, out var value))
+                {
+                    value = krSlabs.Count > 0 ? FloorBottomAbove(krSlabs, p.Point.X, p.Point.Y, p.MinZ) : (double?)null;
+                    krSlabBottoms[p] = value;
+                }
+                return value;
+            }
             string H(AbPart p)
             {
                 double zz = p.MinZ;
                 double? baseZ = null;
-                if (o.HeightFrom > 0 && floors.Count > 0) baseZ = FloorTopBelow(floors, p.Point.X, p.Point.Y, zz);
+                if (o.HeightFrom > 0 && floors.Count > 0) baseZ = ArFloorTop(p);
                 if (baseZ.HasValue) fromFloor++;
                 else if (o.HeightFrom == 2) { noBase++; return "?"; }
                 else
@@ -1112,19 +1137,39 @@ namespace PBCord
                 }
                 return (U.ToMm(zz - baseZ.Value) / 1000.0).ToString("0.000", ru);
             }
-
             string Suffix(AbPart p)
             {
-                if (p.Rel == "above") return " · над потолком " + U.ToMm(p.MinZ - p.CeilingTopZ).ToString("0", ru) + " мм";
-                if (p.Rel == "cross") return " · проходит сквозь потолок";
-                return "";
+                var values = new List<string>();
+                if (o.LabelCeilingGap && p.ByCeiling != null)
+                {
+                    var gap = CeilingLabelRules.SignedCeilingGap(p.CeilingTopZ, p.MinZ);
+                    if (gap.HasValue)
+                    {
+                        double mm = U.ToMm(gap.Value);
+                        values.Add(mm >= -0.5
+                            ? $"зазор над потолком: {Math.Max(0, mm):0} мм"
+                            : $"ниже верхней грани потолка на {Math.Abs(mm):0} мм");
+                    }
+                }
+                if (o.LabelArFloorHeight)
+                {
+                    var floorTop = ArFloorTop(p);
+                    var height = floorTop.HasValue ? CeilingLabelRules.HeightAboveBase(floorTop.Value, p.MinZ, U.Mm(1)) : (double?)null;
+                    if (height.HasValue) values.Add($"от пола АР: {(U.ToMm(height.Value) / 1000.0).ToString("0.000", ru)} м");
+                }
+                if (o.LabelKrSlabHeight)
+                {
+                    var slabBottom = KrSlabBottom(p);
+                    var height = slabBottom.HasValue ? CeilingLabelRules.HeightAboveBase(p.MinZ, slabBottom.Value, U.Mm(1)) : (double?)null;
+                    if (height.HasValue) values.Add($"до низа плиты КР: {(U.ToMm(height.Value) / 1000.0).ToString("0.000", ru)} м");
+                }
+                if (p.Rel == "cross") values.Add("проходит сквозь потолок");
+                return values.Count > 0 ? " · " + string.Join(" · ", values) : "";
             }
-
             string Fill(string models, AbPart p) => (o.LabelMask ?? "{models} — {h} м")
                 .Replace("{models}", models).Replace("{h}", H(p))
                 .Replace("{cat}", p.Category).Replace("{id}", p.Id.Value.ToString(CultureInfo.InvariantCulture))
                 + Suffix(p);
-
             var pending = new List<AbLabel>();
             foreach (var c in ceils.Where(c => c.Hit))
             {
@@ -1160,8 +1205,6 @@ namespace PBCord
                 Key = models + "#" + p.Id.Value.ToString(CultureInfo.InvariantCulture),
                 Value = p.Rel == "above" ? U.ToMm(p.MinZ - p.CeilingTopZ) : 0
             };
-
-            // один элемент — одна марка: приоритет нижней части, затем — над потолком
             var chosen = new List<AbLabel>();
             foreach (var g in pending.GroupBy(x => x.Key))
             {
@@ -1169,7 +1212,6 @@ namespace PBCord
                            ?? g.OrderBy(x => x.Value).First();
                 chosen.Add(pick);
             }
-            // одинаковые марки рядом — одна
             double dd = U.Mm(Math.Max(0, o.DedupeMm));
             var result = new List<AbLabel>();
             foreach (var it in chosen.OrderBy(x => x.MinZ))
@@ -1512,6 +1554,27 @@ namespace PBCord
             log.Add($"Пол АР: элементов с объёмом {result.Count}; без объёма {missing}.");
             return result;
         }
+        static List<AbFloor> CollectStructuralSlabs(AbOptions o,List<AbSource> sources,List<string> log,IProgressSink pr)
+        {
+            var result=new List<AbFloor>();int missing=0;
+            var src=sources.FirstOrDefault(s=>!s.IsHost&&s.Key==o.KrLink);
+            if(src?.Doc==null||o.KrCategoryId==0||o.KrCategoryId==ElementId.InvalidElementId.Value)
+                throw new InvalidOperationException("Модель или категория плит КР недоступна.");
+            string ws=(o.KrWorkset??"").Trim();
+            foreach(var tr in src.Transforms)
+                foreach(Element e in new FilteredElementCollector(src.Doc).OfCategoryId(new ElementId(o.KrCategoryId)).WhereElementIsNotElementType())
+                {
+                    pr.Report(0);
+                    if(Excluded(e)||ws.Length>0&&!string.Equals((WorksetName(e)??"").Trim(),ws,StringComparison.OrdinalIgnoreCase))continue;
+                    var solids=Solids(e,tr,()=>pr.Report(0));
+                    if(solids.Count==0){missing++;continue;}
+                    var box=SolidBox(solids[0]);
+                    foreach(var solid in solids.Skip(1))box=Union(box,SolidBox(solid));
+                    result.Add(new AbFloor{Solids=solids,B=box});
+                }
+            log.Add($"Плиты КР: элементов с объёмной геометрией {result.Count}; без объёма {missing}.");
+            return result;
+        }
 
         static List<Solid> Pieces(Solid solid)
         {
@@ -1707,6 +1770,31 @@ namespace PBCord
             }
             return best;
         }
+        static double? FloorBottomAbove(List<AbFloor> floors, double x, double y, double z)
+        {
+            double? best = null;
+            Line ray = null;
+            double tolerance = U.Mm(1);
+            foreach (var f in floors)
+            {
+                if (x < f.B.MinX || x > f.B.MaxX || y < f.B.MinY || y > f.B.MaxY || f.B.MaxZ < z - tolerance) continue;
+                if (best.HasValue && f.B.MinZ >= best.Value) continue;
+                if (ray == null) ray = Line.CreateBound(new XYZ(x, y, z - tolerance), new XYZ(x, y, z + U.Mm(60000)));
+                foreach (var sol in f.Solids)
+                    try
+                    {
+                        var r = sol.IntersectWithCurve(ray, new SolidCurveIntersectionOptions { ResultType = SolidCurveIntersectionMode.CurveSegmentsInside });
+                        for (int i = 0; i < r.SegmentCount; i++)
+                        {
+                            var c = r.GetCurveSegment(i);
+                            double bottom = Math.Min(c.GetEndPoint(0).Z, c.GetEndPoint(1).Z);
+                            if (bottom >= z - tolerance && (!best.HasValue || bottom < best.Value)) best = bottom;
+                        }
+                    }
+                    catch { }
+            }
+            return best;
+        }
 
         // ============================================================ типы графики и текста
 
@@ -1809,28 +1897,55 @@ namespace PBCord
             catch { return new List<ElementId>(); }
         }
 
-        /// <summary>Удалить прежние метки плагина: все или только те, что внутри рамки. Возвращает оставшиеся.</summary>
-        public static List<ElementId> DeleteOld(Document doc, View v, Box? area = null)
+        static List<ElementId> OwnedFilledRegionIds(Document doc, View v) =>
+            new FilteredElementCollector(doc).OfClass(typeof(FilledRegion)).Cast<FilledRegion>()
+                .Where(fr => fr.OwnerViewId == v.Id)
+                .Where(fr => (doc.GetElement(fr.GetTypeId()) as FilledRegionType)?.Name.StartsWith(Prefix, StringComparison.Ordinal) == true)
+                .Select(fr => fr.Id).ToList();
+
+        public static List<ElementId> DeleteOld(Document doc, View v, Box? area = null) =>
+            DeleteOld(doc, v, area, out _);
+
+        static List<ElementId> DeleteOld(Document doc, View v, Box? area, out int deletedCount)
         {
-            var ids = StoredIds(doc, v);
+            var ids = new HashSet<ElementId>(StoredIds(doc, v));
+            ids.UnionWith(OwnedFilledRegionIds(doc, v));
             var del = new List<ElementId>();
             var keep = new List<ElementId>();
             foreach (var id in ids)
             {
-                bool inside = true;
+                var element = doc.GetElement(id);
+                if (element == null) continue;
+                bool inside = !area.HasValue;
                 if (area.HasValue)
                 {
-                    var bb = doc.GetElement(id)?.get_BoundingBox(v);
-                    if (bb != null)
-                    {
-                        double cx = (bb.Min.X + bb.Max.X) / 2, cy = (bb.Min.Y + bb.Max.Y) / 2;
-                        inside = cx >= area.Value.MinX && cx <= area.Value.MaxX && cy >= area.Value.MinY && cy <= area.Value.MaxY;
-                    }
+                    BoundingBoxXYZ bb = null;
+                    try { bb = element.get_BoundingBox(v); } catch { }
+                    inside = bb != null &&
+                        (bb.Min.X + bb.Max.X) / 2 >= area.Value.MinX &&
+                        (bb.Min.X + bb.Max.X) / 2 <= area.Value.MaxX &&
+                        (bb.Min.Y + bb.Max.Y) / 2 >= area.Value.MinY &&
+                        (bb.Min.Y + bb.Max.Y) / 2 <= area.Value.MaxY;
                 }
                 (inside ? del : keep).Add(id);
             }
             if (del.Count > 0) doc.Delete(del);
+            deletedCount = del.Count;
             return keep;
+        }
+
+        public static int ClearOld(Document doc, View v, Box? area = null)
+        {
+            using (var t = new Transaction(doc, "Очистка прежних результатов PBCord"))
+            {
+                t.Start();
+                var cleaner = FailureCleaner.Attach(t);
+                var keep = DeleteOld(doc, v, area, out int removed);
+                Save(v, keep);
+                if (t.Commit() != TransactionStatus.Committed)
+                    throw new InvalidOperationException("Не удалось удалить прежние результаты проверки.");
+                return removed;
+            }
         }
     }
 }

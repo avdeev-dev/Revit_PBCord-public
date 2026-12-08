@@ -22,13 +22,14 @@ namespace PBCord
         readonly List<HlPattern> _patterns;
 
         SettingsToggle _cbHatchElements;
-        ChoiceState _cmbCeilLink, _cmbCeilCat, _cmbCeilWs, _cmbText, _cmbPattern, _cmbLabelMode, _cmbHeightFrom, _cmbFloorWs, _cmbFloorLink, _cmbFloorCat, _cmbRoomLink;
+        ChoiceState _cmbCeilLink, _cmbCeilCat, _cmbCeilWs, _cmbText, _cmbPattern, _cmbLabelMode, _cmbHeightFrom, _cmbFloorWs, _cmbFloorLink, _cmbFloorCat, _cmbRoomLink,
+            _cmbKrLink, _cmbKrCat, _cmbKrWs;
         WFAS.UI.NumericSetting _nGap, _nCluster, _nDedupe, _nVertDeg;
         readonly CategorySelectionState _lbCats = new CategorySelectionState();
         readonly WFAS.UI.WorksetSelectionState _lbWs = new WFAS.UI.WorksetSelectionState();
         SettingsText _tbMask;
         SettingsButton _btnCeilColor, _btnCeilLevels, _btnRoomGroups;
-        SettingsToggle _cbExcludeFloor, _cbUseRooms;
+        SettingsToggle _cbExcludeFloor, _cbUseRooms, _cbLabelArFloor, _cbLabelCeilingGap, _cbLabelKrSlab;
         readonly HashSet<string> _roomNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         readonly DialogMemo<DB.Document,List<(string name,int count)>> _rooms = new DialogMemo<DB.Document,List<(string,int)>>();
         SettingsToggle _cbBelow, _cbAbove, _cbPaint, _cbPaintCeil, _cbDelete, _cbSkipVert, _cbVisible, _cbSpread, _cbLight;
@@ -226,12 +227,33 @@ namespace PBCord
             _btnRoomGroups=new SettingsButton { Action=SettingsAction.PickRoomGroups,Text="Выбрать группы по имени…",Top=96,Left=10 };
             g8.Controls.Add(_btnRoomGroups);
             g8.Controls.Add(new SettingsLabel { Top=112,Text="В режиме помещений прежние метки сохраняются, заливка целого потолка не создаётся. При повторной проверке удалите лишние результаты инструментом редактирования." });
-            foreach(var s in _sources.Skip(1)){_cmbFloorLink.Items.Add(s.Name);_cmbRoomLink.Items.Add(s.Name);}
+            _cbLabelArFloor = new SettingsToggle { Text="В выноске: высота от низа элемента до пола АР", Left=10, Top=140, Width=940 };
+            g8.Controls.Add(_cbLabelArFloor);
+
+            var g9 = Group("Дополнительные значения в текстовых выносках", 8, 1020, 984, 116);
+            _cbLabelCeilingGap = new SettingsToggle { Text="Зазор от верхней грани потолка до нижней грани элемента", Left=10, Top=8, Width=950, Checked=true };
+            _cbLabelKrSlab = new SettingsToggle { Text="Высота от низа элемента до низа плиты перекрытия КР над ним", Left=10, Top=32, Width=950 };
+            g9.Controls.AddRange(new SettingsNode[] { _cbLabelCeilingGap, _cbLabelKrSlab });
+            Lbl(g9,"Модель КР:",10,64,100);
+            _cmbKrLink=Combo(g9,10,72,270);
+            Lbl(g9,"Категория плит:",300,64,120);
+            _cmbKrCat=Combo(g9,300,72,280);
+            Lbl(g9,"Рабочий набор:",600,64,130);
+            _cmbKrWs=Combo(g9,600,72,360);
+
+            foreach(var s in _sources.Skip(1))
+            {
+                _cmbFloorLink.Items.Add(s.Name); _cmbRoomLink.Items.Add(s.Name); _cmbKrLink.Items.Add(s.Name);
+            }
             _cmbFloorLink.SelectedIndexChanged+=(o,e)=>LoadFloorCategories(0,null);
             _cmbFloorCat.SelectedIndexChanged+=(o,e)=>{LoadFloorWorksets(null);UpdateScopeControls();};
             _cmbRoomLink.SelectedIndexChanged+=(o,e)=>{_roomNames.Clear();UpdateRoomButton();UpdateScopeControls();};
+            _cmbKrLink.SelectedIndexChanged+=(o,e)=>LoadKrCategories(0,null);
+            _cmbKrCat.SelectedIndexChanged+=(o,e)=>{LoadKrWorksets(null);UpdateKrControls();};
             _cbUseRooms.CheckedChanged+=(o,e)=>UpdateScopeControls();
             _cbExcludeFloor.CheckedChanged+=(o,e)=>UpdateScopeControls();
+            _cbLabelArFloor.CheckedChanged+=(o,e)=>UpdateScopeControls();
+            _cbLabelKrSlab.CheckedChanged+=(o,e)=>UpdateKrControls();
             _cmbHeightFrom.SelectedIndexChanged+=(o,e)=>UpdateScopeControls();
             UpdateScopeControls();
 
@@ -301,6 +323,7 @@ namespace PBCord
         AbSource SourceOf(ChoiceState choice)=>choice.SelectedIndex>=0?_sources[choice.SelectedIndex+1]:null;
         AbSource FloorSourceSel=>SourceOf(_cmbFloorLink);
         AbSource RoomSourceSel=>SourceOf(_cmbRoomLink);
+        AbSource KrSourceSel=>SourceOf(_cmbKrLink);
         void LoadFloorCategories(long preferred,string workset)
         {
             _cmbFloorCat.Items.Clear();
@@ -335,12 +358,43 @@ namespace PBCord
             if(selected==null)return;
             _roomNames.Clear();_roomNames.UnionWith(selected);UpdateRoomButton();
         }
+        void LoadKrCategories(long preferred,string workset)
+        {
+            _cmbKrCat.Items.Clear();
+            if(KrSourceSel?.Doc!=null)
+            {
+                var list=_metadata.Categories(KrSourceSel.Doc);
+                foreach(var c in list)_cmbKrCat.Items.Add(new CatItem{Id=c.id,Name=c.name,Count=c.count});
+                int i=preferred==0?-1:list.FindIndex(c=>c.id==preferred);
+                if(i<0)i=list.FindIndex(c=>c.id==(long)DB.BuiltInCategory.OST_Floors);
+                _cmbKrCat.SelectedIndex=i;
+            }
+            LoadKrWorksets(workset);
+            UpdateKrControls();
+        }
+        void LoadKrWorksets(string preferred)
+        {
+            _cmbKrWs.Items.Clear();_cmbKrWs.Items.Add(AllWs);
+            if(KrSourceSel?.Doc!=null&&_cmbKrCat.SelectedItem is CatItem cat)
+                foreach(var (name,count) in _metadata.TargetWorksets(KrSourceSel.Doc,cat.Id))
+                    if(!string.IsNullOrEmpty(name))_cmbKrWs.Items.Add($"{name}  ({count})");
+            int preferredIndex=string.IsNullOrEmpty(preferred)?0:_cmbKrWs.Items.FindIndex(x=>x.ToString().StartsWith(preferred+"  (",StringComparison.OrdinalIgnoreCase));
+            _cmbKrWs.SelectedIndex=FloorScopeRules.ResolveWorksetIndex(preferredIndex,_cmbKrWs.Items.Count);
+        }
         void UpdateScopeControls()
         {
-            bool floor=_cbExcludeFloor.Checked||_cmbHeightFrom.SelectedIndex>0;
+            bool floor=_cbExcludeFloor.Checked||_cmbHeightFrom.SelectedIndex>0||_cbLabelArFloor.Checked;
             _cmbFloorLink.Enabled=floor;_cmbFloorCat.Enabled=floor&&FloorSourceSel?.Doc!=null;
             _cmbFloorWs.Enabled=_cmbFloorCat.Enabled&&_cmbFloorCat.SelectedIndex>=0;
             _cmbRoomLink.Enabled=_cbUseRooms.Checked;_btnRoomGroups.Enabled=_cbUseRooms.Checked&&RoomSourceSel?.Doc!=null;
+            UpdateKrControls();
+        }
+        void UpdateKrControls()
+        {
+            bool enabled=_cbLabelKrSlab.Checked;
+            _cmbKrLink.Enabled=enabled;
+            _cmbKrCat.Enabled=enabled&&KrSourceSel?.Doc!=null;
+            _cmbKrWs.Enabled=_cmbKrCat.Enabled&&_cmbKrCat.SelectedIndex>=0;
         }
 
         void UpdateCeilLevelsButton() =>
@@ -371,7 +425,7 @@ namespace PBCord
 
         internal SettingsDialogDefinition DescribeDialog()
         {
-            return new SettingsDialogDefinition("Проверка ВИС в запотолочном пространстве","Потолки • инженерные модели • отметки",new[] {new[] {0,1,7},new[] {2,3,4},new[] {5,6}},TryAccept,
+            return new SettingsDialogDefinition("Проверка ВИС в запотолочном пространстве","Потолки • инженерные модели • отметки",new[] {new[] {0,1,7},new[] {2,3,4},new[] {5,6,8}},TryAccept,
                 button=>{
                     if(button.Action==SettingsAction.PickColor)
                     {
@@ -400,8 +454,12 @@ namespace PBCord
             if (_cmbText.SelectedIndex < 0) { Warn("Выберите тип текста для марок."); return false; }
 
             bool floorConfigured=FloorScopeRules.IsConfigured(FloorSourceSel?.Doc!=null,_cmbFloorCat.SelectedItem is CatItem,_cmbFloorWs.SelectedIndex>=0);
-            if(FloorScopeRules.RequiresFloorConfiguration(_cmbHeightFrom.SelectedIndex)&&!floorConfigured)
-            {Warn("Для отметки от перекрытия АР выберите модель пола, категорию и рабочий набор либо верните отметку «от уровня».");return false;}
+            bool floorRequired=FloorScopeRules.RequiresFloorConfiguration(_cmbHeightFrom.SelectedIndex)||_cbLabelArFloor.Checked;
+            if(floorRequired&&!floorConfigured)
+            {Warn("Для высоты от пола АР выберите модель пола, категорию и рабочий набор либо отключите соответствующую настройку.");return false;}
+            bool krConfigured=FloorScopeRules.IsConfigured(KrSourceSel?.Doc!=null,_cmbKrCat.SelectedItem is CatItem,_cmbKrWs.SelectedIndex>=0);
+            if(_cbLabelKrSlab.Checked&&!krConfigured)
+            {Warn("Для высоты до плиты КР выберите модель, категорию плит и рабочий набор либо отключите эту настройку.");return false;}
             if(FloorScopeRules.ShouldDisableOptionalExclusion(_cbExcludeFloor.Checked,_cmbHeightFrom.SelectedIndex,floorConfigured))
             {
                 _cbExcludeFloor.Checked=false;
@@ -434,6 +492,8 @@ namespace PBCord
                 SpreadLabels = _cbSpread.Checked, LightGraphics = _cbLight.Checked, HatchElements = _cbHatchElements.Checked,
                 HeightFrom = Math.Max(0, _cmbHeightFrom.SelectedIndex), FloorWorkset = WsName(_cmbFloorWs),
                 FloorLink=FloorSourceSel?.Key??"", FloorCategoryId=(_cmbFloorCat.SelectedItem as CatItem)?.Id??0,
+                LabelArFloorHeight=_cbLabelArFloor.Checked, LabelCeilingGap=_cbLabelCeilingGap.Checked, LabelKrSlabHeight=_cbLabelKrSlab.Checked,
+                KrLink=KrSourceSel?.Key??"", KrCategoryId=(_cmbKrCat.SelectedItem as CatItem)?.Id??0, KrWorkset=WsName(_cmbKrWs),
                 ExcludeFloorGeometry=_cbExcludeFloor.Checked, UseRoomFilter=_cbUseRooms.Checked,
                 RoomLink=RoomSourceSel?.Key??"",RoomNames=new HashSet<string>(_roomNames,StringComparer.OrdinalIgnoreCase),
                 AreaMode = _rbArea.Checked
@@ -531,9 +591,18 @@ namespace PBCord
             long.TryParse(S("FloorCategoryId","0"),NumberStyles.Integer,CultureInfo.InvariantCulture,out long floorCategory);
             LoadFloorCategories(floorCategory,S("FloorWs",""));
             _cbExcludeFloor.Checked=S("ExcludeFloor","0")=="1";
+            _cbLabelArFloor.Checked=S("LabelArFloor","0")=="1";
+            _cbLabelCeilingGap.Checked=S("LabelCeilingGap","1")=="1";
+            _cbLabelKrSlab.Checked=S("LabelKrSlab","0")=="1";
             _cmbRoomLink.SelectedIndex=_sources.Skip(1).ToList().FindIndex(s=>s.Key==S("RoomLink",CeilSourceSel?.Key??""));
             _roomNames.UnionWith(RoomNameGroups.Decode(S("RoomNames","")));
             _cbUseRooms.Checked=S("UseRooms","0")=="1";
+            var krSources=_sources.Skip(1).ToList();
+            int krIndex=krSources.FindIndex(s=>s.Key==S("KrLink",""));
+            if(krIndex<0)krIndex=krSources.FindIndex(s=>string.Equals(s.Group,"КР",StringComparison.OrdinalIgnoreCase));
+            _cmbKrLink.SelectedIndex=krIndex;
+            long.TryParse(S("KrCategoryId","0"),NumberStyles.Integer,CultureInfo.InvariantCulture,out long krCategory);
+            LoadKrCategories(krCategory,S("KrWorkset",""));
             UpdateRoomButton();UpdateScopeControls();
             (S("AreaMode", "0") == "1" ? _rbArea : _rbWholeView).Checked = true;
         }
@@ -572,9 +641,15 @@ namespace PBCord
                 sb.AppendLine($"CeilColor\t{o.CeilR},{o.CeilG},{o.CeilB}");
                 sb.AppendLine("CeilPattern\t" + T(o.CeilPattern));
                 sb.AppendLine("HeightFrom\t" + o.HeightFrom);
+                sb.AppendLine("LabelArFloor\t"+(o.LabelArFloorHeight?1:0));
+                sb.AppendLine("LabelCeilingGap\t"+(o.LabelCeilingGap?1:0));
+                sb.AppendLine("LabelKrSlab\t"+(o.LabelKrSlabHeight?1:0));
                 sb.AppendLine("FloorWs\t" + T(o.FloorWorkset));
                 sb.AppendLine("FloorLink\t"+T(o.FloorLink));
                 sb.AppendLine("FloorCategoryId\t"+o.FloorCategoryId.ToString(CultureInfo.InvariantCulture));
+                sb.AppendLine("KrLink\t"+T(o.KrLink));
+                sb.AppendLine("KrCategoryId\t"+o.KrCategoryId.ToString(CultureInfo.InvariantCulture));
+                sb.AppendLine("KrWorkset\t"+T(o.KrWorkset));
                 sb.AppendLine("ExcludeFloor\t"+(o.ExcludeFloorGeometry?1:0));
                 sb.AppendLine("UseRooms\t"+(o.UseRoomFilter?1:0));
                 sb.AppendLine("RoomLink\t"+T(o.RoomLink));

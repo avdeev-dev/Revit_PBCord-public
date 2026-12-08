@@ -10,7 +10,7 @@ The branch integrates:
 
 Linked source-document collection, linked Element handles, category matching, host/linked MEP collection and Plan Region visibility behavior remain in place. The vendored WFAS source pin is unchanged; no other WFAS repository is modified.
 
-Candidate product version: **0.7.22**. Bootstrap 2.1.0 and Loader 0.7.5 remain unchanged.
+Candidate product version: **0.7.23**. Bootstrap 2.1.0 and Loader 0.7.5 remain unchanged.
 
 ## Ceiling-space behavior
 
@@ -60,3 +60,14 @@ No Stable publication or main promotion is implied.
 - Room-filter scope and above-ceiling labels use the local patch elevations.
 
 CI/static/product-smoke evidence is not live Revit acceptance. Manually test a Plan Region with an elevated ceiling, multiple disjoint ceiling heights within one family, actual holes/voids, no-ceiling gaps between patches, a surface-only ceiling, and a complex fitting intersecting the underside. Confirm that one invalid solid no longer cancels other valid ceiling checks.
+
+
+## 0.7.23 — independent label metrics and stale-result cleanup
+
+Text notes can independently include the vertical height from the element bottom to the selected AR floor top, the signed offset from the actual local ceiling top face to the element bottom, and the height from the element bottom to the underside of the nearest selected structural slab above it.
+
+The structural source is selected separately by linked model, category and workset. Slab solids are transformed into host coordinates; the nearest underside is resolved by a vertical ray through actual solid geometry, not an element bounding-box elevation.
+
+Result replacement discovers PBCord-owned FilledRegions by their dedicated type prefix in the current view in addition to stored Extensible Storage IDs. If a valid check finds no ceiling targets, the existing delete-old option is honored and stale results are cleared. Room-filter mode and an explicitly disabled deletion option continue to preserve existing results. Area mode retains results outside the selected rectangle.
+
+Static and product-smoke regression tests cover distance direction and cleanup selection. CI and live Revit acceptance are still required; no Stable promotion is implied.

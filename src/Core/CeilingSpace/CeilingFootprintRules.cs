@@ -57,6 +57,9 @@ namespace PBCord
         internal static bool ShouldReplaceResults(int ceilingTargetCount) =>
             ceilingTargetCount > 0;
 
+        internal static bool ShouldClearOldResults(bool deleteOld, bool useRoomFilter) =>
+            deleteOld && !useRoomFilter;
+
         internal static bool MatchesCategory(long? actualCategoryId, ICollection<long> expectedCategoryIds) =>
             actualCategoryId.HasValue && expectedCategoryIds != null &&
             expectedCategoryIds.Contains(actualCategoryId.Value);
@@ -89,6 +92,21 @@ namespace PBCord
         internal static bool ShouldUseGeometryFallback(int indexedCandidates, int candidatePoolCount) =>
             indexedCandidates == 0 && candidatePoolCount > 0 &&
             candidatePoolCount <= GeometryFallbackCandidateLimit;
+    }
+
+    /// <summary>Pure vertical-distance rules for optional text-note metrics.</summary>
+    internal static class CeilingLabelRules
+    {
+        static bool Finite(double value) => !double.IsNaN(value) && !double.IsInfinity(value);
+        internal static double? HeightAboveBase(double baseZ, double elementBottomZ, double tolerance)
+        {
+            if (!Finite(baseZ) || !Finite(elementBottomZ)) return null;
+            double height = elementBottomZ - baseZ;
+            if (height < -Math.Max(0, tolerance)) return null;
+            return Math.Max(0, height);
+        }
+        internal static double? SignedCeilingGap(double ceilingTopZ, double elementBottomZ) =>
+            Finite(ceilingTopZ) && Finite(elementBottomZ) ? elementBottomZ - ceilingTopZ : (double?)null;
     }
 
     /// <summary>Safe defaults and migration policy for the optional AR floor scope.</summary>

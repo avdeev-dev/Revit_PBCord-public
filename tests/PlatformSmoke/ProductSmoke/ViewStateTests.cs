@@ -58,7 +58,16 @@ static class ViewStateTests {
   Check(!CeilingFootprintRules.ShouldAnalyze(false,0)&&!CeilingFootprintRules.ShouldAnalyze(true,0)&&
         CeilingFootprintRules.ShouldAnalyze(true,1),"ceiling bounding box alone is not valid coverage");
   Check(!CeilingFootprintRules.ShouldReplaceResults(0)&&!CeilingFootprintRules.ShouldReplaceResults(-1)&&
-        CeilingFootprintRules.ShouldReplaceResults(1),"zero ceiling targets preserve previous results");
+        CeilingFootprintRules.ShouldReplaceResults(1),"zero ceiling targets do not replace analysis results");
+  Check(CeilingFootprintRules.ShouldClearOldResults(true,false),"delete old results when replacement is enabled");
+  Check(!CeilingFootprintRules.ShouldClearOldResults(false,false)&&!CeilingFootprintRules.ShouldClearOldResults(true,true),"preserve results when deletion is disabled or room scope is active");
+  var arHeight=CeilingLabelRules.HeightAboveBase(2.0,3.2,0.001);
+  Check(arHeight.HasValue&&Math.Abs(arHeight.Value-1.2)<1e-9,"AR floor height is measured upward from floor top to element bottom");
+  Check(!CeilingLabelRules.HeightAboveBase(2.0,1.9,0.001).HasValue,"reject an AR floor above the element bottom");
+  Check(CeilingLabelRules.HeightAboveBase(2.0,1.9995,0.001)==0,"clamp sub-millimetre floor contact to zero");
+  var ceilingGap=CeilingLabelRules.SignedCeilingGap(2.8,2.9);
+  Check(ceilingGap.HasValue&&Math.Abs(ceilingGap.Value-0.1)<1e-9,"ceiling gap is element bottom minus ceiling top");
+  Check(Math.Abs(CeilingLabelRules.SignedCeilingGap(2.8,2.5).Value+0.3)<1e-9,"ceiling offset remains signed below the top face");
   var linkedCategoryIds=new HashSet<long>{-2001001L,12345L};
   Check(CeilingFootprintRules.MatchesCategory(-2001001L,linkedCategoryIds)&&
         CeilingFootprintRules.MatchesCategory(12345L,linkedCategoryIds)&&

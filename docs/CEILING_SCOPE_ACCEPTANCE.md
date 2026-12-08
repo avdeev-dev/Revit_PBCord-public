@@ -108,3 +108,14 @@ An element merely located inside the ceiling family's overall Z bounding envelop
 8. Compare runtime and memory with 0.7.20 on the same representative model. Inspect actual clipped MEP solids, not only candidate counts.
 
 This remains a candidate on `dev/unified-development-2.0`. Revit 2024–2027 CI and product smoke tests do not replace this live acceptance. No Alpha/Stable publication.
+
+
+## 0.7.23 — independent text-note values and result cleanup
+
+- Added separate persisted switches for AR-floor height, local ceiling-top-to-element-bottom offset, and KR slab-underside height.
+- AR floor height reuses the actual top-of-floor ray intersection and does not replace the existing {h} reference mode.
+- KR slabs are read from a separately selected linked model/category/workset. Each link instance transform is applied; the nearest underside is measured by an upward ray through actual solid geometry.
+- Ceiling gap is calculated from the actual local patch top face and element bottom. Positive values are shown as clearance above the ceiling; negative values are described as the element being below the ceiling top. No value is fabricated when the relevant surface is absent.
+- Old-result cleanup combines stored IDs with view-owned PBCord FilledRegions found by the dedicated PBCord_Запотол_ type prefix. The cleanup option also applies when no ceiling targets are found. In area mode results outside the rectangle are retained; room-filter mode and the explicit keep-old setting preserve previous results.
+- Required live Revit acceptance: AR floor with stepped elevations; several KR slabs at different elevations; transformed/mirrored links; no AR floor, no KR slab and no ceiling at the label point; repeat checks with old tracked and untracked fills; selected-area cleanup; room-filter preservation; user-created fills with unrelated types.
+- Automated checks do not replace Revit 2024–2027 compilation and live model acceptance. No Stable promotion.
