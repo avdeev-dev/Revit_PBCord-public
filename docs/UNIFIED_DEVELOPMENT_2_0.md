@@ -26,7 +26,7 @@ The additional rectangular scope is opt-in and defaults off. In the default mode
 
 `unified-candidate.yml` runs static checks and the DLL-only Update 2 candidate build for Revit 2024–2027. It also builds the Update 2.1 Folder-source transition package from a pinned, successful 0.7.19 baseline artifact for each Revit year. Bootstrap, Loader and addin are copied byte-for-byte from that pinned baseline.
 
-The Update 2.1 Folder-source path under `PBCord/Alpha` is retained only to support an already installed 0.7.19 Alpha updater during transition. It does not promote or publish the Alpha branch. The existing `alpha`, `stable` and `main` refs are not changed by this integration.
+The Update 2.1 Folder-source path under `PBCord/Alpha` is retained only as a transition bridge for already installed 0.7.17 and 0.7.19 Alpha versions. Separate baseline files pin the exact successful per-year artifacts for each installed version; never install a package against a different seed version. These packages do not promote or publish the Alpha branch. The existing `alpha`, `stable` and `main` refs are not changed by this integration.
 
 ## Acceptance status
 

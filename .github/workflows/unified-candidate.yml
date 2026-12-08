@@ -46,3 +46,13 @@ jobs:
           name: PBCord-Update21-Folder-Revit${{ matrix.revit }}
           path: ceiling-folder-kit/
           if-no-files-found: error
+      - name: Produce direct 0.7.17 compatibility Folder-source update
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./tools/update2/ceiling-folder/build.ps1 -Year '${{ matrix.revit }}' -BaselineConfig 'tools/update2/ceiling-folder/baseline-0.7.17.json' -OutputRoot 'ceiling-folder-kit-0.7.17'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: PBCord-Update21-Folder-0.7.17-Revit${{ matrix.revit }}
+          path: ceiling-folder-kit-0.7.17/
+          if-no-files-found: error

@@ -7,3 +7,7 @@ The `dev/update-2.1` branch builds review candidates only. Promotion to `alpha` 
 
 ## Unified-development 0.7.20 transition baseline
 The unified candidate uses the successful 0.7.19 Alpha Folder-source artifacts pinned in `tools/update2/ceiling-folder/baseline.json` as the exact previous package for building the 0.7.20 Folder-source candidate. This is a migration bridge for an already installed 0.7.19 Alpha updater, not a branch promotion or a Stable release. The baseline commit, workflow run, per-year artifact IDs and SHA-256 digests are pinned; the build verifies each value before producing the next package.
+
+
+## Direct 0.7.17-to-0.7.20 compatibility package
+The unified candidate can generate a second Folder-source package directly from the pinned 0.7.17 Alpha seed. This avoids forcing a user on 0.7.17 through separate 0.7.18 and 0.7.19 installations. The baseline uses the successful 0.7.17 workflow run 48026324428 and exact artifact IDs/digests in `baseline-0.7.17.json`. The existing default baseline remains 0.7.19. Both routes preserve Bootstrap 2.1.0, Loader 0.7.5 and addin byte-for-byte; only the Core DLL changes. Select the package that matches the exact installed Alpha version.

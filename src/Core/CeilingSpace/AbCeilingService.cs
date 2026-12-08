@@ -530,8 +530,8 @@ namespace PBCord
         // ============================================================ проверка
 
         /// <summary>
-        /// Проверяет инженерную геометрию только внутри фактической проекции смоделированных потолков.
-        /// Части элементов за пределами контура потолка не становятся результатами проверки.
+        /// Проверяет инженерную геометрию внутри выбранной области потолка:
+        /// по фактическому контуру по умолчанию или по прямоугольным габаритам в дополнительном режиме.
         /// </summary>
         public static List<AbCeil> Analyze(Document doc, ViewPlan view, AbOptions o, List<AbSource> sources, AbSource ceilSrc,
                                            List<string> log, IProgressSink pr, WFAS.Diagnostics.RunDiagnostics diagnostics = null)
