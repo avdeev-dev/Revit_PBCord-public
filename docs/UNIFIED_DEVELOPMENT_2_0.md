@@ -75,3 +75,7 @@ Static and product-smoke regression tests cover distance direction and cleanup s
 ## 0.7.24 — user-configured above-ceiling clearance interval
 
 The above-ceiling value defines a real control zone above each patch's actual top face; it is not a fixed tolerance. Classification detects any intersection between an MEP solid and that zone, including the upper part of an element that also crosses the ceiling. Only the portion inside the configured zone is filled. A fully above-ceiling element outside the configured gap is ignored. Below-ceiling and physical crossing classifications continue to use the actual underside plane, ceiling solid, and modeled footprint. The independent text-note gap metric is unchanged.
+
+## Update3 first-install pilot
+
+The separate Bootstrap adapter and channel-free pilot installer use Core source 4ed8999cbd0c58b2fc1ade5c161dddade8b0accf. The primary manifest and engineering code remain unchanged. Legacy Update2 build scripts remain available; the unified candidate workflow now produces Update3 first-install artifacts. Joint live acceptance is pending. The pilot refuses existing installations.

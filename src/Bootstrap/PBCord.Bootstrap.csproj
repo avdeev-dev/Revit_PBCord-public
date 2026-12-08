@@ -8,4 +8,5 @@
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
   <ItemGroup Condition="'$(TargetFramework)' == 'net48'"><Reference Include="System.Net.Http"/><Reference Include="System.Runtime.Serialization"/></ItemGroup>
+  <ItemGroup><Compile Remove="Update3/**/*.cs" /></ItemGroup>
 </Project>

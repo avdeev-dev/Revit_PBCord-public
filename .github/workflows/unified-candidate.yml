@@ -8,7 +8,7 @@ permissions:
   actions: read
 jobs:
   build:
-    name: Update2 candidate / Revit ${{ matrix.revit }}
+    name: Update3 candidate / Revit ${{ matrix.revit }}
     runs-on: windows-2022
     timeout-minutes: 30
     strategy:
@@ -28,41 +28,11 @@ jobs:
       - name: Run static source checks
         shell: pwsh
         run: python -X utf8 tests/static_check.py
-      - name: Build and verify DLL-only candidate packages
+      - name: Build and verify channel-free first-install pilot
         shell: pwsh
-        run: ./tools/update2/build.ps1 -RevitVersion '${{ matrix.revit }}'
+        run: ./tools/update3/build-first-install.ps1 -RevitVersion '${{ matrix.revit }}'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: PBCord-Update2-Revit${{ matrix.revit }}
-          path: update2-output/Revit${{ matrix.revit }}/
-          if-no-files-found: error
-      - name: Produce exact Update 2.1 Alpha folder-source update
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: ./tools/update2/ceiling-folder/build.ps1 -Year '${{ matrix.revit }}'
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: PBCord-Update21-Folder-Revit${{ matrix.revit }}
-          path: ceiling-folder-kit/
-          if-no-files-found: error
-      - name: Produce direct 0.7.17 compatibility Folder-source update
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: ./tools/update2/ceiling-folder/build-from-0.7.17.ps1 -Year '${{ matrix.revit }}'
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: PBCord-Update21-Folder-0.7.17-Revit${{ matrix.revit }}
-          path: ceiling-folder-kit-0.7.17/
-          if-no-files-found: error
-      - name: Produce direct 0.7.20 compatibility Folder-source update
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: ./tools/update2/ceiling-folder/build-from-0.7.20.ps1 -Year '${{ matrix.revit }}'
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: PBCord-Update21-Folder-0.7.20-Revit${{ matrix.revit }}
-          path: ceiling-folder-kit-0.7.20/
+          name: PBCord-Update3-FirstInstall-Revit${{ matrix.revit }}
+          path: tasks-output/UPDATE3_FULL_INSTALL/Revit${{ matrix.revit }}/
           if-no-files-found: error
