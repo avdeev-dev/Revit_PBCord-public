@@ -114,6 +114,6 @@ assert 'PBCord-Update21-Folder-0.7.20-Revit' in (root/'.github/workflows/unified
 baseline_19 = (root/'tools/update2/ceiling-folder/baseline.json').read_text(encoding='utf-8-sig')
 baseline_17 = (root/'tools/update2/ceiling-folder/baseline-0.7.17.json').read_text(encoding='utf-8-sig')
 baseline_20 = (root/'tools/update2/ceiling-folder/baseline-0.7.20.json').read_text(encoding='utf-8-sig')
-assert '"next": "0.7.23"' in baseline_19
-assert '"next": "0.7.23"' in baseline_17
-assert '"next": "0.7.23"' in baseline_20
+assert '"next": "0.7.24"' in baseline_19
+assert '"next": "0.7.24"' in baseline_17
+assert '"next": "0.7.24"' in baseline_20
