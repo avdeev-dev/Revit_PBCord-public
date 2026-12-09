@@ -67,7 +67,9 @@ print('PASS: ceiling surfaces without volume are retained; zero-result AABB quer
 ceiling_form = (root/'src/Core/CeilingSpace/AbCeilingForm.cs').read_text(encoding='utf-8-sig')
 category_settings = (root/'src/Core/ClearHeight/Settings.cs').read_text(encoding='utf-8-sig')
 assert 'CategoryCatalog.CeilingMep' in ceiling_form
-assert 'OST_StructuralTendons' in category_settings and 'Арматурные пучки несущих конструкций' in category_settings
+assert '(BuiltInCategory.OST_StructuralTendons, "Арматурные пучки несущих конструкций", false)' in category_settings
+shared_mep = category_settings.split('[] Mep =', 1)[1].split('[] CeilingMep =', 1)[0]
+assert 'OST_StructuralTendons' not in shared_mep
 assert 'CategoryCatalog.Mep.Where((c, i) => _lbCats.GetItemChecked(i))' not in ceiling_form
 ceiling_rules = (root/'src/Core/CeilingSpace/CeilingFootprintRules.cs').read_text(encoding='utf-8-sig')
 assert 'CeilingFootprints(sol, coverageMinZ, coverageMaxZ,' in ceiling_service
