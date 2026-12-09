@@ -153,3 +153,6 @@ An independent checkbox enables the experimental AR floor method. The default ce
 3. Compare the old and experimental AR-floor modes on pipes, trays, fittings and equipment above: a single flat floor, split floor fragments, floor openings, sloped floors, overlapping floor slabs and locations with no AR floor directly beneath the element.
 4. Confirm the experimental mode selects the nearest actual floor under the element's lower surface, remains independent of LevelId, does not select a floor above the element, and reports a missing floor rather than jumping through a void to a lower floor.
 5. Run the four Revit build targets and profile round-trip tests. CI and pure policy tests do not replace live Revit/model acceptance. Alpha candidate only; no Stable promotion.
+
+
+The 0.7.27 candidate workflow also carries a direct 0.7.26-to-0.7.27 Folder-source kit for the immediately previous installed Alpha version.

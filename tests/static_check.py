@@ -120,6 +120,13 @@ assert 'ceiling-folder-input-0.7.24' in folder_builder_24
 assert 'ceiling-folder-baseline-0.7.24' in folder_builder_24
 assert 'ceiling-folder-output-0.7.24' in folder_builder_24
 assert 'PBCord-Update21-Folder-0.7.24-Revit' in (root/'.github/workflows/unified-candidate.yml').read_text(encoding='utf-8-sig')
+folder_builder_26 = (root/'tools/update2/ceiling-folder/build-from-0.7.26.ps1').read_text(encoding='utf-8-sig')
+folder_pack_26 = (root/'tools/update2/ceiling-folder/pack-from-0.7.26.py').read_text(encoding='utf-8-sig')
+assert 'baseline-0.7.26.json' in folder_builder_26
+assert 'ceiling-folder-input-0.7.26' in folder_builder_26
+assert 'ceiling-folder-baseline-0.7.26' in folder_builder_26
+assert 'ceiling-folder-output-0.7.26' in folder_builder_26
+assert 'PBCord-Update21-Folder-0.7.26-Revit' in (root/'.github/workflows/unified-candidate.yml').read_text(encoding='utf-8-sig')
 
 folder_builder_20 = (root/'tools/update2/ceiling-folder/build-from-0.7.20.ps1').read_text(encoding='utf-8-sig')
 folder_pack_20 = (root/'tools/update2/ceiling-folder/pack-from-0.7.20.py').read_text(encoding='utf-8-sig')
@@ -133,10 +140,12 @@ baseline_19 = (root/'tools/update2/ceiling-folder/baseline.json').read_text(enco
 baseline_17 = (root/'tools/update2/ceiling-folder/baseline-0.7.17.json').read_text(encoding='utf-8-sig')
 baseline_20 = (root/'tools/update2/ceiling-folder/baseline-0.7.20.json').read_text(encoding='utf-8-sig')
 baseline_24 = (root/'tools/update2/ceiling-folder/baseline-0.7.24.json').read_text(encoding='utf-8-sig')
+baseline_26 = (root/'tools/update2/ceiling-folder/baseline-0.7.26.json').read_text(encoding='utf-8-sig')
 assert '"next": "0.7.27"' in baseline_19
 assert '"next": "0.7.27"' in baseline_17
 assert '"next": "0.7.27"' in baseline_20
 assert '"next": "0.7.27"' in baseline_24
+assert '"next": "0.7.27"' in baseline_26
 
 assert 'GetSubComponentIds()' in ceiling_service and 'GetSymbolGeometryId()' in ceiling_service
 assert 'NestedFamilyGeometryRules.ShouldExclude(categoryId, excludedNestedCategoryIds)' in ceiling_service

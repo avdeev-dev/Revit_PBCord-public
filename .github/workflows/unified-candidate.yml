@@ -77,3 +77,14 @@ jobs:
           name: PBCord-Update21-Folder-0.7.24-Revit${{ matrix.revit }}
           path: ceiling-folder-kit-0.7.24/
           if-no-files-found: error
+
+      - name: Produce direct 0.7.26 compatibility Folder-source update
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./tools/update2/ceiling-folder/build-from-0.7.26.ps1 -Year '${{ matrix.revit }}'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: PBCord-Update21-Folder-0.7.26-Revit${{ matrix.revit }}
+          path: ceiling-folder-kit-0.7.26/
+          if-no-files-found: error

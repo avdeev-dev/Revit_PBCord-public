@@ -35,7 +35,7 @@ Elements that are merely inside a ceiling family's broad Z bounding envelope but
 
 ## Build and update validation
 
-`unified-candidate.yml` runs static checks and the DLL-only Update 2 candidate build for Revit 2024–2027. It also builds Update 2.1 Folder-source transition packages from pinned successful 0.7.17, 0.7.19 and 0.7.20 baseline artifacts. Bootstrap, Loader and addin are copied byte-for-byte from the matching installed baseline.
+`unified-candidate.yml` runs static checks and the DLL-only Update 2 candidate build for Revit 2024–2027. It also builds Update 2.1 Folder-source transition packages from pinned successful 0.7.17, 0.7.20, 0.7.24 and 0.7.26 baseline artifacts. Bootstrap, Loader and addin are copied byte-for-byte from the matching installed baseline.
 
 Never install a transition package against a different seed version. These packages do not promote or publish Alpha or Stable.
 
