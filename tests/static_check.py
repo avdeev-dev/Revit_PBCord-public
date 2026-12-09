@@ -133,7 +133,17 @@ baseline_19 = (root/'tools/update2/ceiling-folder/baseline.json').read_text(enco
 baseline_17 = (root/'tools/update2/ceiling-folder/baseline-0.7.17.json').read_text(encoding='utf-8-sig')
 baseline_20 = (root/'tools/update2/ceiling-folder/baseline-0.7.20.json').read_text(encoding='utf-8-sig')
 baseline_24 = (root/'tools/update2/ceiling-folder/baseline-0.7.24.json').read_text(encoding='utf-8-sig')
-assert '"next": "0.7.26"' in baseline_19
-assert '"next": "0.7.26"' in baseline_17
-assert '"next": "0.7.26"' in baseline_20
-assert '"next": "0.7.26"' in baseline_24
+assert '"next": "0.7.27"' in baseline_19
+assert '"next": "0.7.27"' in baseline_17
+assert '"next": "0.7.27"' in baseline_20
+assert '"next": "0.7.27"' in baseline_24
+
+assert 'GetSubComponentIds()' in ceiling_service and 'GetSymbolGeometryId()' in ceiling_service
+assert 'NestedFamilyGeometryRules.ShouldExclude(categoryId, excludedNestedCategoryIds)' in ceiling_service
+assert 'ExcludedNestedInstanceCategories' in ceiling_service and 'GetGeneratingElementIds(geometry)' in ceiling_service
+assert 'UseNearestArFloor' in ceiling_service and 'BottomSurfaceSamples(body)' in ceiling_service
+assert 'NearestFloorCandidateIndex(candidates' in ceiling_service
+assert '_cbNearestArFloor' in ceiling_form and 'NearestArFloor\\t' in ceiling_form
+assert '"next": "0.7.27"' in baseline_19 and '"next": "0.7.27"' in baseline_17
+assert '"next": "0.7.27"' in baseline_20 and '"next": "0.7.27"' in baseline_24
+print('PASS: nested family category isolation and opt-in geometry-based nearest AR floor measurement.')

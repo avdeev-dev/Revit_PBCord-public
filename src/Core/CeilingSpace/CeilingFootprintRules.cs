@@ -123,6 +123,13 @@ namespace PBCord
             candidatePoolCount <= GeometryFallbackCandidateLimit;
     }
 
+    /// <summary>Category policy for nested family geometry inside a selected parent family.</summary>
+    internal static class NestedFamilyGeometryRules
+    {
+        internal static bool ShouldExclude(long? categoryId, ICollection<long> excludedCategoryIds) =>
+            categoryId.HasValue && excludedCategoryIds != null && excludedCategoryIds.Contains(categoryId.Value);
+    }
+
     /// <summary>Pure vertical-distance rules for optional text-note metrics.</summary>
     internal static class CeilingLabelRules
     {
@@ -133,6 +140,24 @@ namespace PBCord
             double height = elementBottomZ - baseZ;
             if (height < -Math.Max(0, tolerance)) return null;
             return Math.Max(0, height);
+        }
+        internal static int NearestFloorCandidateIndex(IList<(double ElementBottomZ, double FloorTopZ)> candidates, double tolerance)
+        {
+            if (candidates == null) return -1;
+            int best = -1;
+            double bestGap = double.PositiveInfinity;
+            double allowedBelow = Math.Max(0, tolerance);
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                double elementZ = candidates[i].ElementBottomZ;
+                double floorZ = candidates[i].FloorTopZ;
+                if (!Finite(elementZ) || !Finite(floorZ)) continue;
+                double gap = elementZ - floorZ;
+                if (gap < -allowedBelow) continue;
+                gap = Math.Max(0, gap);
+                if (gap < bestGap) { bestGap = gap; best = i; }
+            }
+            return best;
         }
         internal static double? SignedCeilingGap(double ceilingTopZ, double elementBottomZ) =>
             Finite(ceilingTopZ) && Finite(elementBottomZ) ? elementBottomZ - ceilingTopZ : (double?)null;

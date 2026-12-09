@@ -51,6 +51,7 @@ namespace PBCord
         public bool LightGraphics = true;
         public int HeightFrom;                 // 0 — от уровня; 1 — от перекрытия АР (нет — от уровня); 2 — только от перекрытия
         public bool LabelArFloorHeight;
+        public bool UseNearestArFloor;
         public bool LabelCeilingGap = true;
         public bool LabelKrSlabHeight;
         public string FloorWorkset = "";
@@ -112,6 +113,12 @@ namespace PBCord
 
     public static class AbCeilingService
     {
+        sealed class ArFloorMeasurement
+        {
+            public double ElementBottomZ;
+            public double FloorTopZ;
+        }
+
         public const string Prefix = "PBCord_Запотол_";
         const string SchemaGuidStr = "e449224d-89be-517f-9df6-1d85d61aa652";
 
@@ -160,10 +167,95 @@ namespace PBCord
 
         // ============================================================ геометрия и служебное
 
+        static long? GeometryInstanceCategoryId(GeometryInstance instance)
+        {
+            try
+            {
+                using (var symbolGeometryId = instance.GetSymbolGeometryId())
+                {
+                    var symbolDocument = instance.GetDocument();
+                    var symbol = symbolDocument?.GetElement(symbolGeometryId.SymbolId);
+                    var category = symbol?.Category;
+                    if (category == null && symbol is FamilySymbol familySymbol)
+                        category = familySymbol.Family?.FamilyCategory;
+                    return category?.Id.Value;
+                }
+            }
+            catch { return null; }
+        }
+
+        static Dictionary<long, long> ExcludedNestedInstanceCategories(Element root, ICollection<long> excludedCategoryIds)
+        {
+            var result = new Dictionary<long, long>();
+            if (!(root is FamilyInstance rootInstance) || excludedCategoryIds == null || excludedCategoryIds.Count == 0)
+                return result;
+
+            var pending = new Stack<FamilyInstance>();
+            var visited = new HashSet<long>();
+            pending.Push(rootInstance);
+            visited.Add(rootInstance.Id.Value);
+            while (pending.Count > 0)
+            {
+                var parent = pending.Pop();
+                ICollection<ElementId> children;
+                try { children = parent.GetSubComponentIds(); }
+                catch { continue; }
+                if (children == null) continue;
+                foreach (var childId in children)
+                {
+                    if (childId == null || !visited.Add(childId.Value)) continue;
+                    FamilyInstance child;
+                    try { child = parent.Document.GetElement(childId) as FamilyInstance; }
+                    catch { child = null; }
+                    if (child == null) continue;
+                    long categoryId = child.Category?.Id.Value ?? 0;
+                    if (categoryId != 0 && excludedCategoryIds.Contains(categoryId))
+                        result[child.Id.Value] = categoryId;
+                    pending.Push(child);
+                }
+            }
+            return result;
+        }
+
+        static bool GeneratedOnlyByExcludedNested(Element root, GeometryObject geometry,
+                                                   Dictionary<long, long> excludedInstances, out List<long> categoryIds)
+        {
+            categoryIds = new List<long>();
+            if (excludedInstances == null || excludedInstances.Count == 0) return false;
+            try
+            {
+                var generators = root.GetGeneratingElementIds(geometry);
+                if (generators == null || generators.Count == 0) return false;
+                foreach (var id in generators)
+                {
+                    if (id == null || !excludedInstances.TryGetValue(id.Value, out long categoryId))
+                    {
+                        categoryIds.Clear();
+                        return false;
+                    }
+                    if (!categoryIds.Contains(categoryId)) categoryIds.Add(categoryId);
+                }
+                return categoryIds.Count > 0;
+            }
+            catch
+            {
+                categoryIds.Clear();
+                return false;
+            }
+        }
+
         static List<Solid> Solids(Element e, Transform tr, Action checkpoint = null, bool strict = false,
-                                  bool includeSurfaceGeometry = false, bool includeNonVisibleObjects = false, Action<Exception> geometryError = null)
+                                  bool includeSurfaceGeometry = false, bool includeNonVisibleObjects = false,
+                                  Action<Exception> geometryError = null, ICollection<long> excludedNestedCategoryIds = null,
+                                  Action<long> nestedGeometryExcluded = null)
         {
             var list = new List<Solid>();
+            var excludedNestedInstances = ExcludedNestedInstanceCategories(e, excludedNestedCategoryIds);
+            void RecordExcluded(IEnumerable<long> categoryIds)
+            {
+                if (nestedGeometryExcluded == null) return;
+                foreach (long categoryId in categoryIds) nestedGeometryExcluded(categoryId);
+            }
             void Walk(GeometryElement ge)
             {
                 if (ge == null) return;
@@ -172,11 +264,31 @@ namespace PBCord
                     checkpoint?.Invoke();
                     if (g is Solid s && s.Faces.Size > 0)
                     {
+                        if (GeneratedOnlyByExcludedNested(e, s, excludedNestedInstances, out var generatedCategories))
+                        {
+                            RecordExcluded(generatedCategories);
+                            continue;
+                        }
                         bool hasVolume = !includeSurfaceGeometry && s.Volume > 1e-9;
                         if (CeilingGeometryRules.ShouldKeepSolid(s.Faces.Size > 0, hasVolume, includeSurfaceGeometry))
                             list.Add(tr.IsIdentity ? s : SolidUtils.CreateTransformed(s, tr));
                     }
-                    else if (g is GeometryInstance gi) Walk(gi.GetInstanceGeometry());
+                    else if (g is GeometryInstance gi)
+                    {
+                        long? categoryId = GeometryInstanceCategoryId(gi);
+                        if (NestedFamilyGeometryRules.ShouldExclude(categoryId, excludedNestedCategoryIds))
+                        {
+                            nestedGeometryExcluded?.Invoke(categoryId.Value);
+                            continue;
+                        }
+                        if (!categoryId.HasValue &&
+                            GeneratedOnlyByExcludedNested(e, gi, excludedNestedInstances, out var generatedCategories))
+                        {
+                            RecordExcluded(generatedCategories);
+                            continue;
+                        }
+                        Walk(gi.GetInstanceGeometry());
+                    }
                 }
             }
             try
@@ -848,6 +960,10 @@ namespace PBCord
             int candidateCount=0;
             var grid = new WFAS.Geometry.SpatialGrid2D<(Element e, AbSource src, Transform tr, Box hb, XYZ axis, string kind, (int source, int instance) slot)>(cell);
             var candidatePool = new List<(Element e, AbSource src, Transform tr, Box hb, XYZ axis, string kind, (int source, int instance) slot)>();
+            var selectedCategoryIds = new HashSet<long>(o.Categories.Select(category => (long)category));
+            var excludedNestedCategoryIds = new HashSet<long>(CategoryCatalog.CeilingMep
+                .Select(category => (long)category.Cat).Where(categoryId => !selectedCategoryIds.Contains(categoryId)));
+            var excludedNestedGeometryCounts = new Dictionary<long, int>();
             int hiddenCnt = 0, vertical = 0, mepPlanRegionCandidates = 0;
             foreach (var src in sources.Where(s => s.Use))
                 for (int k = 0; k < src.Transforms.Count; k++)
@@ -959,7 +1075,13 @@ namespace PBCord
                     if(!solCache.TryGetValue(key,out var sols))
                     {
                         cacheMisses++;
-                        sols=Solids(cand.e,cand.tr,()=>pr.Report(n),strict:!geometryFallback&&(o.ExcludeFloorGeometry||o.UseRoomFilter));
+                        sols=Solids(cand.e,cand.tr,()=>pr.Report(n),strict:!geometryFallback&&(o.ExcludeFloorGeometry||o.UseRoomFilter),
+                            excludedNestedCategoryIds: excludedNestedCategoryIds,
+                            nestedGeometryExcluded: categoryId =>
+                            {
+                                excludedNestedGeometryCounts[categoryId] =
+                                    excludedNestedGeometryCounts.TryGetValue(categoryId, out int count) ? count + 1 : 1;
+                            });
                         if(sols.Count==0)noBody++;
                         else if(o.ExcludeFloorGeometry)
                         {
@@ -1066,6 +1188,17 @@ namespace PBCord
                     if(!anyPatchParts)ceilingScopeSkipped++;
                 }
             }
+            int nestedExcludedCount = excludedNestedGeometryCounts.Values.Sum();
+            diagnostics?.Metric("nested_family_geometry_excluded", nestedExcludedCount);
+            if (nestedExcludedCount > 0)
+            {
+                var nestedSummary = excludedNestedGeometryCounts.OrderBy(kv => kv.Key).Select(kv =>
+                {
+                    string name = CategoryCatalog.CeilingMep.FirstOrDefault(category => (long)category.Cat == kv.Key).Name;
+                    return $"{(string.IsNullOrWhiteSpace(name) ? kv.Key.ToString(CultureInfo.InvariantCulture) : name)} — {kv.Value}";
+                });
+                log.Add("Геометрия вложенных семейств невыбранных категорий исключена: " + string.Join("; ", nestedSummary) + ".");
+            }
             diagnostics?.Metric("geometry_ms", geometryTimer.ElapsedMilliseconds);
             diagnostics?.Metric("geometry_managed_bytes", GC.GetTotalMemory(false));
             diagnostics?.Metric("solid_cache_hits", cacheHits);
@@ -1136,15 +1269,34 @@ namespace PBCord
             var floors = o.HeightFrom > 0 || o.LabelArFloorHeight ? CollectFloors(o, sources, log, progress) : new List<AbFloor>();
             var krSlabs = o.LabelKrSlabHeight ? CollectStructuralSlabs(o, sources, log, progress) : new List<AbFloor>();
             int fromFloor = 0, fromLevel = 0, noBase = 0;
-            var arFloorTops = new Dictionary<AbPart, double?>();
+            int nearestFloorSampleCount = 0, nearestFloorHits = 0, nearestFloorMisses = 0;
+            var arFloorMeasurements = new Dictionary<AbPart, ArFloorMeasurement>();
             var krSlabBottoms = new Dictionary<AbPart, double?>();
 
-            double? ArFloorTop(AbPart p)
+            ArFloorMeasurement ArFloor(AbPart p)
             {
-                if (!arFloorTops.TryGetValue(p, out var value))
+                if (!arFloorMeasurements.TryGetValue(p, out var value))
                 {
-                    value = floors.Count > 0 ? FloorTopBelow(floors, p.Point.X, p.Point.Y, p.MinZ) : (double?)null;
-                    arFloorTops[p] = value;
+                    if (floors.Count > 0)
+                    {
+                        if (o.UseNearestArFloor)
+                        {
+                            value = FindNearestFloorUnderElement(floors, p.Solid, p.Point, p.MinZ, out int samples);
+                            nearestFloorSampleCount += samples;
+                        }
+                        else
+                        {
+                            double? floorTop = FloorTopBelow(floors, p.Point.X, p.Point.Y, p.MinZ);
+                            if (floorTop.HasValue)
+                                value = new ArFloorMeasurement { ElementBottomZ = p.MinZ, FloorTopZ = floorTop.Value };
+                        }
+                    }
+                    arFloorMeasurements[p] = value;
+                    if (o.UseNearestArFloor)
+                    {
+                        if (value != null) nearestFloorHits++;
+                        else nearestFloorMisses++;
+                    }
                 }
                 return value;
             }
@@ -1159,17 +1311,32 @@ namespace PBCord
             }
             string H(AbPart p)
             {
-                double zz = p.MinZ;
-                double? baseZ = null;
-                if (o.HeightFrom > 0 && floors.Count > 0) baseZ = ArFloorTop(p);
-                if (baseZ.HasValue) fromFloor++;
-                else if (o.HeightFrom == 2) { noBase++; return "?"; }
-                else
+                double? height = null;
+                if (o.HeightFrom > 0 && floors.Count > 0)
                 {
-                    baseZ = levels.Where(l => l.z <= zz + U.Mm(1)).Select(l => (double?)l.z).LastOrDefault();
-                    if (baseZ.HasValue) fromLevel++; else { noBase++; return "?"; }
+                    var floor = ArFloor(p);
+                    if (floor != null)
+                        height = CeilingLabelRules.HeightAboveBase(floor.FloorTopZ, floor.ElementBottomZ, U.Mm(1));
                 }
-                return (U.ToMm(zz - baseZ.Value) / 1000.0).ToString("0.000", ru);
+                if (height.HasValue)
+                {
+                    fromFloor++;
+                    return (U.ToMm(height.Value) / 1000.0).ToString("0.000", ru);
+                }
+                if (o.HeightFrom == 2) { noBase++; return "?"; }
+
+                double? levelZ = levels.Where(l => l.z <= p.MinZ + U.Mm(1)).Select(l => (double?)l.z).LastOrDefault();
+                if (levelZ.HasValue)
+                {
+                    height = CeilingLabelRules.HeightAboveBase(levelZ.Value, p.MinZ, U.Mm(1));
+                    if (height.HasValue)
+                    {
+                        fromLevel++;
+                        return (U.ToMm(height.Value) / 1000.0).ToString("0.000", ru);
+                    }
+                }
+                noBase++;
+                return "?";
             }
             string Suffix(AbPart p)
             {
@@ -1187,8 +1354,10 @@ namespace PBCord
                 }
                 if (o.LabelArFloorHeight)
                 {
-                    var floorTop = ArFloorTop(p);
-                    var height = floorTop.HasValue ? CeilingLabelRules.HeightAboveBase(floorTop.Value, p.MinZ, U.Mm(1)) : (double?)null;
+                    var floor = ArFloor(p);
+                    var height = floor != null
+                        ? CeilingLabelRules.HeightAboveBase(floor.FloorTopZ, floor.ElementBottomZ, U.Mm(1))
+                        : (double?)null;
                     if (height.HasValue) values.Add($"от пола АР: {(U.ToMm(height.Value) / 1000.0).ToString("0.000", ru)} м");
                 }
                 if (o.LabelKrSlabHeight)
@@ -1258,6 +1427,8 @@ namespace PBCord
                 log.Add($"Отметки: от перекрытий АР — {fromFloor}" +
                         (fromLevel > 0 ? $", от уровней (перекрытия под элементом нет) — {fromLevel}" : "") +
                         (noBase > 0 ? $", не определено («?») — {noBase}" : "") + ".");
+            if (o.UseNearestArFloor)
+                log.Add($"Экспериментальный поиск ближайшего пола АР по нижней геометрии: совпадений — {nearestFloorHits}; без пола под геометрией — {nearestFloorMisses}; проверено точек — {nearestFloorSampleCount}.");
             log.Add($"Марок: {result.Count}" + (pending.Count > result.Count ? $" (повторов убрано {pending.Count - result.Count})." : "."));
             return result;
         }
@@ -1804,6 +1975,74 @@ namespace PBCord
             }
             return best;
         }
+        static List<XYZ> BottomSurfaceSamples(Solid body)
+        {
+            const int maximumSamples = 192;
+            var samples = new List<XYZ>();
+            var seen = new HashSet<(long X, long Y, long Z)>();
+            if (body == null) return samples;
+
+            foreach (Face face in body.Faces)
+            {
+                if (samples.Count >= maximumSamples) break;
+                Mesh mesh;
+                try { mesh = face.Triangulate(0.5); }
+                catch { continue; }
+                int triangleCount = mesh?.NumTriangles ?? 0;
+                if (triangleCount == 0) continue;
+
+                int perFace = Math.Min(24, maximumSamples - samples.Count);
+                int stride = Math.Max(1, (int)Math.Ceiling((double)triangleCount / perFace));
+                for (int i = 0; i < triangleCount && samples.Count < maximumSamples; i += stride)
+                {
+                    var triangle = mesh.get_Triangle(i);
+                    XYZ a = triangle.get_Vertex(0), b = triangle.get_Vertex(1), c = triangle.get_Vertex(2);
+                    var centroid = new XYZ((a.X + b.X + c.X) / 3.0, (a.Y + b.Y + c.Y) / 3.0, (a.Z + b.Z + c.Z) / 3.0);
+                    IntersectionResult projection;
+                    XYZ normal;
+                    try
+                    {
+                        projection = face.Project(centroid);
+                        if (projection == null || projection.Distance > U.Mm(10)) continue;
+                        normal = face.ComputeNormal(projection.UVPoint);
+                    }
+                    catch { continue; }
+                    if (normal == null || normal.Z >= -0.10) continue;
+
+                    XYZ point = projection.XYZPoint ?? centroid;
+                    var key = ((long)Math.Round(point.X / U.Mm(50)),
+                               (long)Math.Round(point.Y / U.Mm(50)),
+                               (long)Math.Round(point.Z / U.Mm(50)));
+                    if (seen.Add(key)) samples.Add(point);
+                }
+            }
+            return samples;
+        }
+
+        static ArFloorMeasurement FindNearestFloorUnderElement(List<AbFloor> floors, Solid body,
+                                                                 XYZ fallbackPoint, double fallbackBottomZ,
+                                                                 out int sampleCount)
+        {
+            var samples = BottomSurfaceSamples(body);
+            if (samples.Count == 0 && fallbackPoint != null)
+                samples.Add(new XYZ(fallbackPoint.X, fallbackPoint.Y, fallbackBottomZ));
+            sampleCount = samples.Count;
+
+            var candidates = new List<(double ElementBottomZ, double FloorTopZ)>();
+            foreach (var point in samples)
+            {
+                double? floorTop = FloorTopBelow(floors, point.X, point.Y, point.Z);
+                if (floorTop.HasValue) candidates.Add((point.Z, floorTop.Value));
+            }
+            int best = CeilingLabelRules.NearestFloorCandidateIndex(candidates, U.Mm(1));
+            if (best < 0) return null;
+            return new ArFloorMeasurement
+            {
+                ElementBottomZ = candidates[best].ElementBottomZ,
+                FloorTopZ = candidates[best].FloorTopZ
+            };
+        }
+
         static double? FloorBottomAbove(List<AbFloor> floors, double x, double y, double z)
         {
             double? best = null;

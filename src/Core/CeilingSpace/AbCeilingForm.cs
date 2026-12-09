@@ -29,7 +29,7 @@ namespace PBCord
         readonly WFAS.UI.WorksetSelectionState _lbWs = new WFAS.UI.WorksetSelectionState();
         SettingsText _tbMask;
         SettingsButton _btnCeilColor, _btnCeilLevels, _btnRoomGroups;
-        SettingsToggle _cbExcludeFloor, _cbUseRooms, _cbLabelArFloor, _cbLabelCeilingGap, _cbLabelKrSlab;
+        SettingsToggle _cbExcludeFloor, _cbUseRooms, _cbLabelArFloor, _cbNearestArFloor, _cbLabelCeilingGap, _cbLabelKrSlab;
         readonly HashSet<string> _roomNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         readonly DialogMemo<DB.Document,List<(string name,int count)>> _rooms = new DialogMemo<DB.Document,List<(string,int)>>();
         SettingsToggle _cbBelow, _cbAbove, _cbPaint, _cbPaintCeil, _cbDelete, _cbSkipVert, _cbVisible, _cbSpread, _cbLight;
@@ -229,6 +229,14 @@ namespace PBCord
             g8.Controls.Add(new SettingsLabel { Top=112,Text="В режиме помещений прежние метки сохраняются, заливка целого потолка не создаётся. При повторной проверке удалите лишние результаты инструментом редактирования." });
             _cbLabelArFloor = new SettingsToggle { Text="В выноске: высота от низа элемента до пола АР", Left=10, Top=140, Width=940 };
             g8.Controls.Add(_cbLabelArFloor);
+            _cbNearestArFloor = new SettingsToggle
+            {
+                Text = "Экспериментально: искать ближайший пол АР под нижней геометрией элемента (без привязки к уровню)",
+                Left = 10, Top = 164, Width = 940
+            };
+            _cbNearestArFloor.Hint = "Вместо одной точки в центре габаритов проверяются точки фактической нижней поверхности элемента. " +
+                "Для каждой точки ищется ближайшая верхняя поверхность пола АР строго под ней. Если пола под геометрией нет, нижний этаж не подставляется.";
+            g8.Controls.Add(_cbNearestArFloor);
 
             var g9 = Group("Дополнительные значения в текстовых выносках", 8, 1020, 984, 116);
             _cbLabelCeilingGap = new SettingsToggle { Text="Зазор от верхней грани потолка до нижней грани элемента", Left=10, Top=8, Width=950, Checked=true };
@@ -253,6 +261,7 @@ namespace PBCord
             _cbUseRooms.CheckedChanged+=(o,e)=>UpdateScopeControls();
             _cbExcludeFloor.CheckedChanged+=(o,e)=>UpdateScopeControls();
             _cbLabelArFloor.CheckedChanged+=(o,e)=>UpdateScopeControls();
+            _cbNearestArFloor.CheckedChanged+=(o,e)=>UpdateScopeControls();
             _cbLabelKrSlab.CheckedChanged+=(o,e)=>UpdateKrControls();
             _cmbHeightFrom.SelectedIndexChanged+=(o,e)=>UpdateScopeControls();
             UpdateScopeControls();
@@ -383,7 +392,9 @@ namespace PBCord
         }
         void UpdateScopeControls()
         {
-            bool floor=_cbExcludeFloor.Checked||_cmbHeightFrom.SelectedIndex>0||_cbLabelArFloor.Checked;
+            bool floorMeasurement = _cmbHeightFrom.SelectedIndex > 0 || _cbLabelArFloor.Checked;
+            bool floor=_cbExcludeFloor.Checked||floorMeasurement;
+            _cbNearestArFloor.Enabled = floorMeasurement;
             _cmbFloorLink.Enabled=floor;_cmbFloorCat.Enabled=floor&&FloorSourceSel?.Doc!=null;
             _cmbFloorWs.Enabled=_cmbFloorCat.Enabled&&_cmbFloorCat.SelectedIndex>=0;
             _cmbRoomLink.Enabled=_cbUseRooms.Checked;_btnRoomGroups.Enabled=_cbUseRooms.Checked&&RoomSourceSel?.Doc!=null;
@@ -492,7 +503,8 @@ namespace PBCord
                 SpreadLabels = _cbSpread.Checked, LightGraphics = _cbLight.Checked, HatchElements = _cbHatchElements.Checked,
                 HeightFrom = Math.Max(0, _cmbHeightFrom.SelectedIndex), FloorWorkset = WsName(_cmbFloorWs),
                 FloorLink=FloorSourceSel?.Key??"", FloorCategoryId=(_cmbFloorCat.SelectedItem as CatItem)?.Id??0,
-                LabelArFloorHeight=_cbLabelArFloor.Checked, LabelCeilingGap=_cbLabelCeilingGap.Checked, LabelKrSlabHeight=_cbLabelKrSlab.Checked,
+                LabelArFloorHeight=_cbLabelArFloor.Checked, UseNearestArFloor=_cbNearestArFloor.Checked,
+                LabelCeilingGap=_cbLabelCeilingGap.Checked, LabelKrSlabHeight=_cbLabelKrSlab.Checked,
                 KrLink=KrSourceSel?.Key??"", KrCategoryId=(_cmbKrCat.SelectedItem as CatItem)?.Id??0, KrWorkset=WsName(_cmbKrWs),
                 ExcludeFloorGeometry=_cbExcludeFloor.Checked, UseRoomFilter=_cbUseRooms.Checked,
                 RoomLink=RoomSourceSel?.Key??"",RoomNames=new HashSet<string>(_roomNames,StringComparer.OrdinalIgnoreCase),
@@ -592,6 +604,7 @@ namespace PBCord
             LoadFloorCategories(floorCategory,S("FloorWs",""));
             _cbExcludeFloor.Checked=S("ExcludeFloor","0")=="1";
             _cbLabelArFloor.Checked=S("LabelArFloor","0")=="1";
+            _cbNearestArFloor.Checked=S("NearestArFloor","0")=="1";
             _cbLabelCeilingGap.Checked=S("LabelCeilingGap","1")=="1";
             _cbLabelKrSlab.Checked=S("LabelKrSlab","0")=="1";
             _cmbRoomLink.SelectedIndex=_sources.Skip(1).ToList().FindIndex(s=>s.Key==S("RoomLink",CeilSourceSel?.Key??""));
@@ -642,6 +655,7 @@ namespace PBCord
                 sb.AppendLine("CeilPattern\t" + T(o.CeilPattern));
                 sb.AppendLine("HeightFrom\t" + o.HeightFrom);
                 sb.AppendLine("LabelArFloor\t"+(o.LabelArFloorHeight?1:0));
+                sb.AppendLine("NearestArFloor\t"+(o.UseNearestArFloor?1:0));
                 sb.AppendLine("LabelCeilingGap\t"+(o.LabelCeilingGap?1:0));
                 sb.AppendLine("LabelKrSlab\t"+(o.LabelKrSlabHeight?1:0));
                 sb.AppendLine("FloorWs\t" + T(o.FloorWorkset));

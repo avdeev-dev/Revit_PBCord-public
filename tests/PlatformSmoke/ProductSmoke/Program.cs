@@ -49,6 +49,14 @@ static class Program {
   Check(CeilingGeometryRules.ShouldKeepSolid(true,false,true), "ceiling keeps surface solid without volume");
   Check(!CeilingGeometryRules.ShouldKeepSolid(false,false,true), "ceiling rejects geometry without faces");
   Check(!CeilingGeometryRules.ShouldKeepSolid(true,false,false), "MEP/floor path remains volume-only");
+  var excludedNestedCategories=new long[]{(long)BuiltInCategory.OST_StructuralTendons};
+  Check(NestedFamilyGeometryRules.ShouldExclude((long)BuiltInCategory.OST_StructuralTendons,excludedNestedCategories), "exclude unselected nested structural tendon geometry");
+  Check(!NestedFamilyGeometryRules.ShouldExclude((long)BuiltInCategory.OST_MechanicalEquipment,excludedNestedCategories), "retain selected parent equipment geometry");
+  Check(!NestedFamilyGeometryRules.ShouldExclude(null,excludedNestedCategories), "retain geometry when nested category cannot be resolved");
+  var floorCandidates=new (double ElementBottomZ,double FloorTopZ)[]{(3.0,0.0),(3.0,2.85),(3.0,3.2),(double.NaN,2.9)};
+  Check(CeilingLabelRules.NearestFloorCandidateIndex(floorCandidates,0.001)==1, "choose nearest actual AR floor beneath sampled element geometry");
+  var noFloorCandidates=new (double ElementBottomZ,double FloorTopZ)[]{(3.0,3.2),(double.NaN,0.0)};
+  Check(CeilingLabelRules.NearestFloorCandidateIndex(noFloorCandidates,0.001)==-1, "do not select floors above the element or invalid geometry");
   Check(CeilingGeometryRules.ShouldUseGeometryFallback(0,611), "geometry fallback activates when index misses all candidates");
   Check(!CeilingGeometryRules.ShouldUseGeometryFallback(1,611), "geometry fallback stays off when index found candidates");
   Check(!CeilingGeometryRules.ShouldUseGeometryFallback(0,0), "geometry fallback stays off for an empty candidate pool");

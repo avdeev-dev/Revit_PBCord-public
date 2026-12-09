@@ -10,7 +10,7 @@ The branch integrates:
 
 Linked source-document collection, linked Element handles, category matching, host/linked MEP collection and Plan Region visibility behavior remain in place. The vendored WFAS source pin is unchanged; no other WFAS repository is modified.
 
-Candidate product version: **0.7.25**. Bootstrap 2.1.0 and Loader 0.7.5 remain unchanged.
+Candidate product version: **0.7.27**. Bootstrap 2.1.0 and Loader 0.7.5 remain unchanged.
 
 ## Ceiling-space behavior
 
@@ -89,3 +89,11 @@ Respect explicit bottom/depth at the associated level and above it, instead of s
 Add `OST_StructuralTendons` ("Арматурные пучки несущих конструкций") to the ceiling-space category selector only. Default is off. Existing profiles remain opted out. The generic MEP catalog for other PBCord checks is unchanged. ProductSmoke verifies both availability and isolation from the shared category list.
 
 The Update 2.1 candidate pipeline also produces a direct 0.7.24 Alpha Folder-source update for users who have not yet moved to 0.7.25.
+
+
+## 0.7.27 — nested family category isolation and nearest AR floor experiment
+
+- The ceiling-space category selector exposes `OST_StructuralTendons` as an opt-in category. The geometry collector now applies the selected-category policy inside parent family geometry: unchecked nested family categories are omitted from the parent equipment solid, while the parent `OST_MechanicalEquipment` geometry remains available. Shared nested instances are checked through subcomponent/generating-element relationships; non-shared nested instances are classified through their symbol geometry identity. Unknown geometry is retained conservatively.
+- Added an opt-in checkbox for experimental AR floor measurement. The existing single center-point ray remains the default. When enabled, PBCord samples the actual downward-facing faces of the clipped element solid, ray-casts to the selected AR floor geometry at those points, and chooses the smallest valid vertical gap. It does not use element LevelId or substitute a lower floor when no floor is found under the sampled geometry.
+- The option applies to both the primary floor-based mark height and the separate `от пола АР` text-note value. It is off by default and stored independently in the existing PBCord profile.
+- ProductSmoke and static checks cover nested-category policy, nearest-floor selection, and profile/UI wiring. Revit 2024–2027 CI and live model acceptance are still required; no Stable promotion is implied.

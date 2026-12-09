@@ -138,3 +138,18 @@ The legacy Region.FromView helper accepts ViewDepthPlane only when it is strictl
 ## 0.7.26 — ceiling-check structural tendon category
 
 The ceiling-space category selector includes Revit's `OST_StructuralTendons` category, displayed as "Арматурные пучки несущих конструкций". It is unchecked by default so HVAC equipment-zone tendons are excluded from the check unless the user explicitly opts in. This is a ceiling-check-only category list; the shared MEP category catalog used by other PBCord checks is unchanged. Existing saved profiles that do not contain this category keep it unchecked.
+
+
+## 0.7.27 — nested family exclusion and experimental AR floor measurement
+
+The category selector's unchecked `OST_StructuralTendons` category must also exclude nested family geometry inside a selected `OST_MechanicalEquipment` parent. Do not remove the parent equipment geometry. Resolve nested symbol categories using `GeometryInstance.GetSymbolGeometryId()` and the symbol-owning document; use subcomponent/generating-element IDs as a fallback for shared nested instances. If the category cannot be resolved, retain the geometry rather than risk deleting unrelated equipment. When the tendon category is checked, its geometry remains eligible for analysis.
+
+An independent checkbox enables the experimental AR floor method. The default center-point ray remains unchanged when it is off. When enabled, sample the actual downward-facing triangles of the clipped element solid, find the highest AR floor surface below each sample point, and choose the smallest valid vertical gap. The calculation is geometric and does not use the element's assigned level. If no floor is actually beneath the sampled geometry, do not substitute a lower-floor hit from outside the element footprint; for the primary mark height, the existing "floor or level" mode may fall back to the model level, while "floor only" reports "?".
+
+### Required Revit acceptance
+
+1. Place an equipment family in the ОВ link with nested structural-tendon family geometry. With "Оборудование" selected and "Арматурные пучки несущих конструкций" unchecked, confirm only tendon geometry is omitted and all other equipment geometry still participates. Repeat with the tendon category checked.
+2. Repeat with shared and non-shared nested family instances, including a parent whose geometry is modified by joins/cuts. Confirm no duplicate or missing equipment geometry.
+3. Compare the old and experimental AR-floor modes on pipes, trays, fittings and equipment above: a single flat floor, split floor fragments, floor openings, sloped floors, overlapping floor slabs and locations with no AR floor directly beneath the element.
+4. Confirm the experimental mode selects the nearest actual floor under the element's lower surface, remains independent of LevelId, does not select a floor above the element, and reports a missing floor rather than jumping through a void to a lower floor.
+5. Run the four Revit build targets and profile round-trip tests. CI and pure policy tests do not replace live Revit/model acceptance. Alpha candidate only; no Stable promotion.
