@@ -406,6 +406,7 @@ namespace PBCord
         {
             readonly View _view;
             readonly Region _region;
+            readonly Region _mepRegion;
             readonly List<View> _views = new List<View>();
             readonly List<(HashSet<long> cats, ElementFilter ef)> _hiddenFilters = new List<(HashSet<long>, ElementFilter)>();
             readonly HashSet<string> _hiddenByPlugin;
@@ -415,11 +416,37 @@ namespace PBCord
 
             public bool HasPlanRegions => _planRegions.Count > 0;
             public int PlanRegionCount => _planRegions.Count;
+            public string MepRangeDescription { get; } = "";
+            static string Describe(double? z) => z.HasValue ? $"{U.ToMm(z.Value):0} мм" : "без конечной отметки (резервный диапазон при необходимости)";
 
             public AbViewVisibility(Document doc, View view)
             {
                 _view = view;
                 _region = view is ViewPlan vp ? Region.FromView(doc, vp) : null;
+                _mepRegion = _region != null ? new Region { B = _region.B, LevelZ = _region.LevelZ } : null;
+                if (view is ViewPlan plan && _mepRegion != null)
+                {
+                    using (var range = plan.GetViewRange())
+                    {
+                        double? ReadPlane(PlanViewPlane plane)
+                        {
+                            var id = range.GetLevelId(plane);
+                            if (id == PlanViewRange.Unlimited) return null;
+                            var level = id == PlanViewRange.Current ? plan.GenLevel : doc.GetElement(id) as Level;
+                            if (level == null) return null;
+                            return level.ProjectElevation + range.GetOffset(plane);
+                        }
+                        var bottom = ReadPlane(PlanViewPlane.BottomClipPlane);
+                        var top = ReadPlane(PlanViewPlane.TopClipPlane);
+                        var depth = ReadPlane(PlanViewPlane.ViewDepthPlane);
+                        var exact = CeilingMepRangeRules.Resolve(bottom, top, depth,
+                            plan.ViewType == ViewType.CeilingPlan, _region.MinZ, _region.MaxZ);
+                        _mepRegion.MinZ = exact.MinZ;
+                        _mepRegion.MaxZ = exact.MaxZ;
+                        MepRangeDescription = $"Инженерные элементы: диапазон Z {U.ToMm(exact.MinZ):0}…{U.ToMm(exact.MaxZ):0} мм (координаты модели); " +
+                            $"нижняя плоскость: {Describe(bottom)}, верхняя: {Describe(top)}, глубина: {Describe(depth)}.";
+                    }
+                }
                 _views.Add(view);
                 if (view.ViewTemplateId != ElementId.InvalidElementId && doc.GetElement(view.ViewTemplateId) is View template)
                     _views.Add(template);
@@ -536,23 +563,26 @@ namespace PBCord
                 _planRegions.Any(polygon => PlanRegionScopeRules.IntersectsBox(
                     polygon, bounds.MinX, bounds.MinY, bounds.MaxX, bounds.MaxY));
 
-            public bool InLocalPlanRegionOutsideParentRange(Box bounds)
+            public bool InLocalPlanRegionOutsideParentRange(Box bounds, bool engineering = false)
             {
-                if (_region == null || !_region.IntersectsXY(bounds)) return false;
-                bool inParentRange = bounds.MaxZ >= _region.MinZ && bounds.MinZ <= _region.MaxZ;
+                var region = engineering ? _mepRegion : _region;
+                if (region == null || !region.IntersectsXY(bounds)) return false;
+                bool inParentRange = CeilingMepRangeRules.Intersects(bounds.MinZ, bounds.MaxZ, region.MinZ, region.MaxZ);
                 return !inParentRange && PlanRegionScopeRules.AllowsOutsideParentRange(true, InPlanRegion(bounds));
             }
 
-            public bool Visible(Element element, Box hostBounds, RevitLinkInstance inst, bool allowPlanRegionScope)
+            public bool Visible(Element element, Box hostBounds, RevitLinkInstance inst, bool allowPlanRegionScope, bool engineering = false)
             {
-                if (_region != null)
+                var region = engineering ? _mepRegion : _region;
+                if (region != null)
                 {
-                    if (!_region.IntersectsXY(hostBounds)) return false;
-                    bool inParentRange = hostBounds.MaxZ >= _region.MinZ && hostBounds.MinZ <= _region.MaxZ;
+                    if (!region.IntersectsXY(hostBounds)) return false;
+                    bool inParentRange = CeilingMepRangeRules.Intersects(hostBounds.MinZ, hostBounds.MaxZ, region.MinZ, region.MaxZ);
                     if (!inParentRange && !PlanRegionScopeRules.AllowsOutsideParentRange(allowPlanRegionScope, InPlanRegion(hostBounds))) return false;
                 }
 
-                try { if (element.IsHidden(_view)) return false; } catch { }
+                // IsHidden accepts a view from the element's own document only.
+                try { if (inst == null && element.IsHidden(_view)) return false; } catch { }
                 if (inst != null && _hiddenByPlugin.Contains(inst.Id.Value + "|" + element.UniqueId)) return false;
 
                 if (inst == null || FollowsHost(inst))
@@ -648,6 +678,7 @@ namespace PBCord
             }
             var region = Region.FromView(doc, view);
             var vis = new AbViewVisibility(doc, view);
+            if (o.VisibleOnly && !string.IsNullOrEmpty(vis.MepRangeDescription)) log.Add(vis.MepRangeDescription);
             if (o.VisibleOnly && (!ceilSrc.IsHost || sources.Any(s => s.Use && !s.IsHost)))
             {
                 long primeMs = vis.PrimeViewCollector();
@@ -832,8 +863,8 @@ namespace PBCord
                         if (bb == null) continue;
                         var hb = Box.FromBoundingBox(bb, tr);
                         if (!OverlapXY(hb, hotB)) continue;
-                        if (o.VisibleOnly && !vis.Visible(e, hb, sInst, allowPlanRegionScope: true)) { hiddenCnt++; continue; }
-                        if (o.VisibleOnly && vis.InLocalPlanRegionOutsideParentRange(hb)) mepPlanRegionCandidates++;
+                        if (o.VisibleOnly && !vis.Visible(e, hb, sInst, allowPlanRegionScope: true, engineering: true)) { hiddenCnt++; continue; }
+                        if (o.VisibleOnly && vis.InLocalPlanRegionOutsideParentRange(hb, engineering: true)) mepPlanRegionCandidates++;
                         XYZ axis = Axis(e, tr);
                         if (o.SkipVertical && axis != null && Math.Abs(axis.Z) > sinMax) { vertical++; continue; }
                         string kind = src.Group.Length > 0 ? src.Group : src.Name;

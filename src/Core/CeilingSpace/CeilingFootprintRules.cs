@@ -4,6 +4,26 @@ using System.Collections.Generic;
 
 namespace PBCord
 {
+    /// <summary>Resolve the configured view range without treating zero offsets as missing values.</summary>
+    internal static class CeilingMepRangeRules
+    {
+        internal static (double MinZ, double MaxZ) Resolve(double? bottom, double? top, double? depth,
+            bool reflectedCeiling, double fallbackMin, double fallbackMax)
+        {
+            double min = reflectedCeiling ? (bottom ?? fallbackMin)
+                : (bottom.HasValue && depth.HasValue ? Math.Min(bottom.Value, depth.Value) : (depth ?? bottom ?? fallbackMin));
+            double max = reflectedCeiling && depth.HasValue
+                ? (top.HasValue ? Math.Max(top.Value, depth.Value) : depth.Value)
+                : (top ?? fallbackMax);
+            if (double.IsNaN(min) || double.IsInfinity(min) || double.IsNaN(max) || double.IsInfinity(max) || min > max)
+                throw new InvalidOperationException("Invalid MEP view range.");
+            return (min, max);
+        }
+
+        internal static bool Intersects(double elementMin, double elementMax, double min, double max) =>
+            elementMax >= elementMin && elementMax >= min && elementMin <= max;
+    }
+
     /// <summary>Pure policy for deciding whether a modeled ceiling has a trustworthy plan projection.</summary>
     internal static class CeilingFootprintRules
     {

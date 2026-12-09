@@ -10,7 +10,7 @@ The branch integrates:
 
 Linked source-document collection, linked Element handles, category matching, host/linked MEP collection and Plan Region visibility behavior remain in place. The vendored WFAS source pin is unchanged; no other WFAS repository is modified.
 
-Candidate product version: **0.7.24**. Bootstrap 2.1.0 and Loader 0.7.5 remain unchanged.
+Candidate product version: **0.7.25**. Bootstrap 2.1.0 and Loader 0.7.5 remain unchanged.
 
 ## Ceiling-space behavior
 
@@ -79,3 +79,7 @@ The above-ceiling value defines a real control zone above each patch's actual to
 ## Update3 first-install pilot
 
 The separate Bootstrap adapter and channel-free pilot installer use Core source 4ed8999cbd0c58b2fc1ade5c161dddade8b0accf. The primary manifest and engineering code remain unchanged. Legacy Update2 build scripts remain available; a separate Update3 pilot workflow produces first-install artifacts while the legacy unified candidate workflow remains available for existing installations. Joint live acceptance is pending. The pilot refuses existing installations.
+
+## 0.7.25 — finite MEP view-range correction
+
+Respect explicit bottom/depth at the associated level and above it, instead of silently allowing 1500 mm below it. Scope the change to MEP visibility; preserve modeled ceiling discovery, geometry, labels, user clearance, Plan Region fallback and result cleanup. Actual view visibility remains subject to live Revit acceptance, including prior linked collector identity limitations.

@@ -98,6 +98,16 @@ static class ViewStateTests {
   Check(Math.Abs(CeilingFootprintRules.CoverageMaxZ(3,4,0.05)-4.05)<1e-9&&
         CeilingFootprintRules.CoverageMaxZ(5,4,0.05)==5,
         "ceiling footprint extends above parent range by configured gap");
+  var zeroDepth=CeilingMepRangeRules.Resolve(5.05,8.05,5.05,false,3.55,13.05);
+  Check(zeroDepth.MinZ==5.05&&zeroDepth.MaxZ==8.05,"zero-offset view depth does not extend 1500 mm below level");
+  Check(!CeilingMepRangeRules.Intersects(4.6,4.9,zeroDepth.MinZ,zeroDepth.MaxZ),"previous-storey MEP outside actual view depth rejected");
+  Check(CeilingMepRangeRules.Intersects(5.05,5.2,zeroDepth.MinZ,zeroDepth.MaxZ),"MEP at actual lower boundary included");
+  var negativeDepth=CeilingMepRangeRules.Resolve(5.05,8.05,4.85,false,3.55,13.05);
+  Check(negativeDepth.MinZ==4.85&&CeilingMepRangeRules.Intersects(4.9,5,negativeDepth.MinZ,negativeDepth.MaxZ),"explicit negative depth retained");
+  var raisedBottom=CeilingMepRangeRules.Resolve(5.35,8.05,5.35,false,3.55,13.05);
+  Check(raisedBottom.MinZ==5.35&&!CeilingMepRangeRules.Intersects(5.05,5.2,raisedBottom.MinZ,raisedBottom.MaxZ),"raised lower plane retained");
+  var reflected=CeilingMepRangeRules.Resolve(6.0,8.05,8.3,true,3.55,13.05);
+  Check(reflected.MinZ==6.0&&reflected.MaxZ==8.3,"reflected ceiling plan extends depth upward");
   var localRegion=new List<(double X,double Y)>{(0,0),(10,0),(10,3),(3,3),(3,10),(0,10)};
   Check(PlanRegionScopeRules.IntersectsBox(localRegion,1,1,2,2),
         "Plan Region polygon contains an element box");
