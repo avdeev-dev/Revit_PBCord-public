@@ -49,9 +49,11 @@ static class Program {
   Check(CeilingGeometryRules.ShouldKeepSolid(true,false,true), "ceiling keeps surface solid without volume");
   Check(!CeilingGeometryRules.ShouldKeepSolid(false,false,true), "ceiling rejects geometry without faces");
   Check(!CeilingGeometryRules.ShouldKeepSolid(true,false,false), "MEP/floor path remains volume-only");
-  var excludedNestedCategories=new long[]{(long)BuiltInCategory.OST_StructuralTendons};
-  Check(NestedFamilyGeometryRules.ShouldExclude((long)BuiltInCategory.OST_StructuralTendons,excludedNestedCategories), "exclude unselected nested structural tendon geometry");
-  Check(!NestedFamilyGeometryRules.ShouldExclude((long)BuiltInCategory.OST_MechanicalEquipment,excludedNestedCategories), "retain selected parent equipment geometry");
+  const long structuralTendonCategory=901;
+  const long mechanicalEquipmentCategory=902;
+  var excludedNestedCategories=new long[]{structuralTendonCategory};
+  Check(NestedFamilyGeometryRules.ShouldExclude(structuralTendonCategory,excludedNestedCategories), "exclude unselected nested structural tendon geometry");
+  Check(!NestedFamilyGeometryRules.ShouldExclude(mechanicalEquipmentCategory,excludedNestedCategories), "retain selected parent equipment geometry");
   Check(!NestedFamilyGeometryRules.ShouldExclude(null,excludedNestedCategories), "retain geometry when nested category cannot be resolved");
   var floorCandidates=new (double ElementBottomZ,double FloorTopZ)[]{(3.0,0.0),(3.0,2.85),(3.0,3.2),(double.NaN,2.9)};
   Check(CeilingLabelRules.NearestFloorCandidateIndex(floorCandidates,0.001)==1, "choose nearest actual AR floor beneath sampled element geometry");
