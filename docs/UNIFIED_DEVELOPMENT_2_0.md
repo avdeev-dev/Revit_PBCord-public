@@ -87,3 +87,5 @@ Respect explicit bottom/depth at the associated level and above it, instead of s
 ## 0.7.26 — structural tendon category in ceiling-space check
 
 Add `OST_StructuralTendons` ("Арматурные пучки несущих конструкций") to the ceiling-space category selector only. Default is off. Existing profiles remain opted out. The generic MEP catalog for other PBCord checks is unchanged. ProductSmoke verifies both availability and isolation from the shared category list.
+
+The Update 2.1 candidate pipeline also produces a direct 0.7.24 Alpha Folder-source update for users who have not yet moved to 0.7.25.
