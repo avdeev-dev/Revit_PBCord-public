@@ -81,6 +81,10 @@ static class ViewStateTests {
         "zero user gap disables above-ceiling fill");
   Check(!CeilingFootprintRules.IntersectsAboveClearance(3.01,3.10,top,double.NaN,tol),
         "non-finite user gap is rejected");
+  Check(CategoryCatalog.CeilingMep.Any(c=>c.Cat.ToString()=="OST_StructuralTendons"&&c.Name=="Арматурные пучки несущих конструкций"&&!c.Default),
+        "structural tendons are selectable but excluded by default in ceiling-space check");
+  Check(!CategoryCatalog.Mep.Any(c=>c.Cat.ToString()=="OST_StructuralTendons"),
+        "ceiling-only structural tendon category does not leak into other MEP checks");
   var linkedCategoryIds=new HashSet<long>{-2001001L,12345L};
   Check(CeilingFootprintRules.MatchesCategory(-2001001L,linkedCategoryIds)&&
         CeilingFootprintRules.MatchesCategory(12345L,linkedCategoryIds)&&

@@ -130,7 +130,7 @@ namespace PBCord
 
             var g4 = Group("Категории элементов", 656, 164, 336, 266);
 
-            foreach (var c in CategoryCatalog.Mep) _lbCats.Add(c.Name, c.Default);
+            foreach (var c in CategoryCatalog.CeilingMep) _lbCats.Add(c.Name, c.Default);
 
             _cbSkipVert = new SettingsToggle { Text = "Без вертикальных: наклон более, °", Left = 10, Top = 228, Width = 240 };
             _nVertDeg = new WFAS.UI.NumericSetting { Minimum = 5, Maximum = 89, Value = 45 };
@@ -449,7 +449,7 @@ namespace PBCord
             { Warn("Отметьте, что искать: элементы под потолком и/или над потолком."); return false; }
             foreach(var s in _sources)s.Group=(s.Group??"").Trim();
             if (!_sources.Any(s => s.Use)) { Warn("Отметьте модели с проверяемыми элементами."); return false; }
-            var cats = CategoryCatalog.Mep.Where((c, i) => _lbCats.GetItemChecked(i)).Select(c => c.Cat).ToList();
+            var cats = CategoryCatalog.CeilingMep.Where((c, i) => _lbCats.GetItemChecked(i)).Select(c => c.Cat).ToList();
             if (cats.Count == 0) { Warn("Отметьте категории элементов."); return false; }
             if (_cmbText.SelectedIndex < 0) { Warn("Выберите тип текста для марок."); return false; }
 
@@ -553,7 +553,7 @@ namespace PBCord
             if (catsSaved != null)
             {
                 var set = new HashSet<string>(catsSaved.Split('|'));
-                for (int i = 0; i < CategoryCatalog.Mep.Length; i++) _lbCats.SetItemChecked(i, set.Contains(CategoryCatalog.Mep[i].Cat.ToString()));
+                for (int i = 0; i < CategoryCatalog.CeilingMep.Length; i++) _lbCats.SetItemChecked(i, set.Contains(CategoryCatalog.CeilingMep[i].Cat.ToString()));
             }
             LoadWorksets(new HashSet<string>(S("WsOffByModel", S("WsOff", "")).Split('|').Where(x => x.Length > 0)), !d.ContainsKey("WsOffByModel"));
             _cbSkipVert.Checked = S("SkipVert", "0") == "1";

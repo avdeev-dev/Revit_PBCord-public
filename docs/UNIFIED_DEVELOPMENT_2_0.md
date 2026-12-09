@@ -83,3 +83,7 @@ The separate Bootstrap adapter and channel-free pilot installer use Core source 
 ## 0.7.25 — finite MEP view-range correction
 
 Respect explicit bottom/depth at the associated level and above it, instead of silently allowing 1500 mm below it. Scope the change to MEP visibility; preserve modeled ceiling discovery, geometry, labels, user clearance, Plan Region fallback and result cleanup. Actual view visibility remains subject to live Revit acceptance, including prior linked collector identity limitations.
+
+## 0.7.26 — structural tendon category in ceiling-space check
+
+Add `OST_StructuralTendons` ("Арматурные пучки несущих конструкций") to the ceiling-space category selector only. Default is off. Existing profiles remain opted out. The generic MEP catalog for other PBCord checks is unchanged. ProductSmoke verifies both availability and isolation from the shared category list.

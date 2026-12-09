@@ -30,6 +30,14 @@ namespace PBCord
             (BuiltInCategory.OST_StructuralFraming,   "Каркас несущий (балки)",       false),
         };
 
+        // Ceiling-space only: some HVAC equipment zones are modelled with this infrastructure category.
+        // Keep it separate from Mep so other PBCord checks retain their existing category list.
+        public static readonly (BuiltInCategory Cat, string Name, bool Default)[] CeilingMep =
+            Mep.Concat(new (BuiltInCategory Cat, string Name, bool Default)[]
+            {
+                (BuiltInCategory.OST_StructuralTendons, "Арматурные пучки несущих конструкций", false),
+            }).ToArray();
+
         public static readonly (BuiltInCategory Cat, string Name, bool Default)[] Floor =
         {
             (BuiltInCategory.OST_Floors,               "Перекрытия / полы",           true),
