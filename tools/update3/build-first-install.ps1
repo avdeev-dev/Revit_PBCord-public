@@ -53,7 +53,7 @@ Copy-Item $bootstrap $plugin
 Copy-Item (Join-Path $seedOut 'seed.zip') (Join-Path $plugin 'seed.zip')
 Copy-Item (Join-Path $seedOut 'seed-release.txt') (Join-Path $plugin 'seed-release.txt')
 Copy-Item 'tools/update3/PBCord.addin' (Join-Path $payload 'PBCord.addin')
-Copy-Item 'tools/update3/install-full.bat' (Join-Path $out 'INSTALL.bat')
+Copy-Item 'tools/update3/CMD-INSTALL-RU.txt' (Join-Path $out 'CMD-INSTALL-RU.txt')
 Copy-Item 'tools/update3/README-RU.txt' (Join-Path $out 'README-RU.txt')
 Set-Content (Join-Path $out 'revit_version.txt') $RevitVersion -Encoding ascii
 dotnet run --project tools/update3/Verify/Verify.csproj -c Release -- (Join-Path $plugin 'seed-release.txt') (Join-Path $plugin 'seed.zip') 'PBCord' $RevitVersion $commit
@@ -66,19 +66,19 @@ $descriptorHash=(Get-FileHash (Join-Path $plugin 'seed-release.txt') -Algorithm 
 @("Product=PBCord","Version=$version","Revit=$RevitVersion","Commit=$commit","BootstrapVersion=3.0.0",
   "BootstrapSHA256=$bootstrapHash","LoaderSHA256=$loaderHash","CoreSHA256=$coreHash",
   "SeedSHA256=$seedHash","DescriptorSHA256=$descriptorHash",
-  "InstallMode=Update3 first-install pilot","EmployeeRollout=false",
+  "InstallMode=Update3 first-install via manual CMD commands","EmployeeRollout=false","EmployeeScripts=none",
   "No PowerShell/SDK/EXE dependency on employee workstation") | Set-Content (Join-Path $out 'BUILD_INFO.txt') -Encoding ascii
 $rows=Get-ChildItem $out -File -Recurse | Sort-Object FullName | ForEach-Object {
   $relative=[IO.Path]::GetRelativePath($out,$_.FullName).Replace('/','\')
   "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash)|$relative"
 }
 $rows | Set-Content (Join-Path $out 'SHA256SUMS.txt') -Encoding ascii
-$zipTemp=Join-Path $outRoot "PBCord_${version}_Update3_FirstInstall_Revit${RevitVersion}_PILOT.zip"
+$zipTemp=Join-Path $outRoot "PBCord_${version}_Update3_CMD_InitialInstall_Revit${RevitVersion}_PILOT.zip"
 Compress-Archive -Path (Join-Path $out '*') -DestinationPath $zipTemp -Force
 python tools/update3/verify_outer.py $zipTemp
 if($LASTEXITCODE -ne 0){throw 'Outer first-install package verification failed'}
-python tools/update3/test_installer.py $zipTemp 'PBCord' 'PBCord' 'PBCord.Bootstrap.dll' $RevitVersion
-if($LASTEXITCODE -ne 0){throw 'Windows first-install BAT acceptance failed'}
+python tools/update3/test_cmd_install.py $zipTemp 'PBCord' 'PBCord' 'PBCord.Bootstrap.dll' $RevitVersion $version
+if($LASTEXITCODE -ne 0){throw 'Windows CMD first-install acceptance failed'}
 $zip=Join-Path $out (Split-Path $zipTemp -Leaf)
 Copy-Item $zipTemp $zip
 Remove-Item $zipTemp -Force
