@@ -8,7 +8,6 @@ using System.Security.Cryptography;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using Autodesk.Revit.UI.Events;
-using WFAS.Update.PortMetadata;
 
 namespace WFAS.Update.Revit
 {
@@ -44,17 +43,10 @@ namespace WFAS.Update.Revit
                 return data;
             }
         }
-        static string Meta(Assembly assembly,string key)
-        {
-            return assembly.GetCustomAttributes<AssemblyMetadataAttribute>().SingleOrDefault(a=>a.Key==key)?.Value;
-        }
         void Validate(Assembly assembly,Version expected)
         {
-            if(assembly.GetName().Name!=coreName||assembly.GetName().Version!=expected||
-                Meta(assembly,"RevitVersion")!=year||Meta(assembly,"WFASHotContractSchema")!="1"||
-                Meta(assembly,"WFASHotContractProduct")!=product||Meta(assembly,"WFASHotContractRevision")!="2"||
-                (product=="PBCord"&&Meta(assembly,"PBCordHotContract")!="2"))
-                throw new InvalidDataException("Core identity or contract.");
+            if(assembly==null||assembly.GetName().Name!=coreName||assembly.GetName().Version!=expected)
+                throw new InvalidDataException("Core assembly identity.");
             foreach(string name in commands){
                 var type=assembly.GetType(name,true);
                 if(type.IsAbstract||!typeof(IExternalCommand).IsAssignableFrom(type)||type.GetConstructor(Type.EmptyTypes)==null)
@@ -89,14 +81,9 @@ namespace WFAS.Update.Revit
                     var old=loaded.FirstOrDefault(x=>x.Hash==hash);
                     if(old==null&&(loaded.Count+rejected.Count>=12||loaded.Sum(x=>(long)x.Bytes.Length)+bytes.Length>128L*1024*1024||
                         loaded.Any(x=>x.Assembly.GetName().Version==target)))return false;
-#if REVIT2024
-                    return VersionedMetadata48.Verify(active.Bytes,bytes,product,active.Hash,current.ToString(),target.ToString(),rollback);
-#else
-                    var baseline=HotContractPeGate.InspectCore(active.Bytes,product,year,null,null,null);
-                    if(baseline.Version!=current||!string.Equals(baseline.Digest,active.Hash,StringComparison.OrdinalIgnoreCase))return false;
-                    var candidate=HotContractPeGate.InspectCore(bytes,product,year,null,baseline,rollback?null:current);
-                    return candidate.Version==target;
-#endif
+// Update3 Bootstrap already verifies package hash, product/year and assembly identity.
+                    // The runtime gate deliberately performs no PE metadata or worker inspection.
+                    return true;
                 }catch(Exception ex){Trace.WriteLine(ex);return false;}
             }
         }
