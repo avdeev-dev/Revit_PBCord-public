@@ -3,8 +3,7 @@ $ErrorActionPreference='Stop'
 Set-Location (Join-Path $PSScriptRoot '../..')
 $version=(Get-Content VERSION.txt -Raw).Trim()
 $commit=$env:GITHUB_SHA
-if($version -ne '0.7.27' -or $commit -notmatch '^[0-9a-f]{40}
-$outRoot='tasks-output/UPDATE3_FULL_INSTALL'
+if($version -ne '0.7.28' -or $commit -notmatch '^[0-9a-f]{40}$outRoot='tasks-output/UPDATE3_FULL_INSTALL'
 $out=Join-Path $outRoot "Revit$RevitVersion"
 if(Test-Path $out){throw 'Fresh Update3 installer output required'}
 New-Item -ItemType Directory -Force $out | Out-Null
@@ -33,7 +32,7 @@ $core="bin/Release/$RevitVersion/PBCord.dll"
 $loader="src/Loader/bin/Release/$RevitVersion/PBCord.Loader.dll"
 $bootstrap="src/Bootstrap/Update3/bin/Release/$RevitVersion/PBCord.Bootstrap.dll"
 foreach($path in @($core,$loader,$bootstrap)){if(!(Test-Path $path -PathType Leaf)){throw "Missing build output: $path"}}
-$stage=Join-Path $env:RUNNER_TEMP ("WFAS_Update3_Tools_Stage_"+[guid]::NewGuid().ToString('N'))
+$stage=Join-Path $env:RUNNER_TEMP ("WFAS_Update3_PBCord_Stage_"+[guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force "$stage/bootstrap","$stage/version" | Out-Null
 Copy-Item $bootstrap "$stage/bootstrap/PBCord.Bootstrap.dll"
 Copy-Item $loader "$stage/version/PBCord.Loader.dll"
@@ -84,8 +83,8 @@ Remove-Item $zipTemp -Force
 Remove-Item -LiteralPath $stage -Recurse -Force
 Remove-Item -LiteralPath $seedOut -Recurse -Force
 ){throw 'Unexpected product version or source commit'}
-$checkedOutCommit=(git rev-parse HEAD).Trim()
-if($LASTEXITCODE -ne 0 -or $checkedOutCommit -cne $commit){throw 'Checked-out source commit differs from GITHUB_SHA'}
+$checkedOutCommit=(& git rev-parse HEAD 2>$null)
+if($LASTEXITCODE -ne 0 -or $checkedOutCommit.Trim() -cne $commit){throw 'Checked-out source commit differs from GITHUB_SHA'}
 $outRoot='tasks-output/UPDATE3_FULL_INSTALL'
 $out=Join-Path $outRoot "Revit$RevitVersion"
 if(Test-Path $out){throw 'Fresh Update3 installer output required'}
@@ -115,7 +114,7 @@ $core="bin/Release/$RevitVersion/PBCord.dll"
 $loader="src/Loader/bin/Release/$RevitVersion/PBCord.Loader.dll"
 $bootstrap="src/Bootstrap/Update3/bin/Release/$RevitVersion/PBCord.Bootstrap.dll"
 foreach($path in @($core,$loader,$bootstrap)){if(!(Test-Path $path -PathType Leaf)){throw "Missing build output: $path"}}
-$stage=Join-Path $env:RUNNER_TEMP ("WFAS_Update3_Tools_Stage_"+[guid]::NewGuid().ToString('N'))
+$stage=Join-Path $env:RUNNER_TEMP ("WFAS_Update3_PBCord_Stage_"+[guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force "$stage/bootstrap","$stage/version" | Out-Null
 Copy-Item $bootstrap "$stage/bootstrap/PBCord.Bootstrap.dll"
 Copy-Item $loader "$stage/version/PBCord.Loader.dll"
