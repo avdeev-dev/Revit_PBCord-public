@@ -160,7 +160,7 @@ assert '"next": "0.7.28"' in baseline_27
 assert 'GetSubComponentIds()' in ceiling_service and 'GetSymbolGeometryId()' in ceiling_service
 assert 'NestedFamilyGeometryRules.ShouldExclude(categoryId, excludedNestedCategoryIds)' in ceiling_service
 assert 'ExcludedNestedInstanceCategories' in ceiling_service and 'GetGeneratingElementIds(geometry)' in ceiling_service
-assert 'UseNearestArFloor' in ceiling_service and 'BottomSurfaceSamples(body)' in ceiling_service
+assert 'UseNearestArFloor' in ceiling_service and 'BottomSurfaceSamples(measurementSolids, localBounds)' in ceiling_service
 assert 'NearestFloorCandidateIndex(candidates' in ceiling_service
 assert '_cbNearestArFloor' in ceiling_form and 'NearestArFloor\\t' in ceiling_form
 assert '"next": "0.7.28"' in baseline_19 and '"next": "0.7.28"' in baseline_17
