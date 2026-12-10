@@ -111,3 +111,7 @@ A historical Update 2.1 candidate pipeline produced a 0.7.24 Folder-source trans
 ## Decision update — 2026-12-10
 
 The owner has cancelled Alpha/Stable branches and channels. Use one main branch and one release stream. All older channel wording in this file is superseded. Current candidate version is 0.7.28. Update3 first-install workflow run 48580420945 passed 4/4 Revit-year jobs, and the unified Update2 candidate run 48580420960 passed 4/4. These are CI results only; live Revit acceptance remains pending.
+
+## ToolsRegistry integration — 2026-12-10
+
+PBCord Loader now vendors the shared WFAS.ToolsRegistry ToolRegistry.cs source from public Core commit a005a36d02d9182dd7ec948b287088785da3b0ed. PB_Low, PB_Ceil and PB_Edit are Stable; PB_Update is Service; PB_Clear, PB_Back and PB_Info are Retired. The Work mode registry filters retired ribbon controls. This is a candidate implementation; Update2 and Update3 CI are running, and live Revit acceptance remains pending.
