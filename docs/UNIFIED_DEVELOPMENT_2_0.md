@@ -1,14 +1,14 @@
 # Unified development 2.0 — PBCord integration candidate
 
-Status: integration candidate only. Working branch: `dev/unified-development-2.0`.
+Status: integration candidate only. Working branch: dev/unified-development-2.0. Owner decision 2026-12-07/08: one main branch, no Alpha/Stable branches or update channels. Historical references below are source provenance or legacy Update2 packaging, not current channels.
 
 ## Source integration
 
 The branch integrates:
-- reviewed PBCord 0.7.19 Alpha source at `faf3db3bed905ab4a82465355217c17e389932c5`, including ceiling fixes 0.7.16–0.7.19;
+- reviewed PBCord 0.7.19 source snapshot (historically labelled Alpha) at `faf3db3bed905ab4a82465355217c17e389932c5`, including ceiling fixes 0.7.16–0.7.19;
 - the previously selected unified-development source, with the rectangle-scope experiment now removed.
 
-Linked source-document collection, linked Element handles, category matching, host/linked MEP collection and Plan Region visibility behavior remain in place. The vendored WFAS source pin is unchanged; no other WFAS repository is modified.
+Linked source-document collection, linked Element handles, category matching, host/linked MEP collection and Plan Region visibility behavior remain in place. The current WFAS Core source pin is 0d89fa9b6e1b19473e7bea6800287feb15ca1864; other product repositories remain independent.
 
 Candidate product version: **0.7.28**. Bootstrap 2.1.0 and Loader 0.7.5 remain unchanged.
 
@@ -37,7 +37,7 @@ Elements that are merely inside a ceiling family's broad Z bounding envelope but
 
 `unified-candidate.yml` runs static checks and the DLL-only Update 2 candidate build for Revit 2024–2027. It also builds Update 2.1 Folder-source transition packages from pinned successful 0.7.17, 0.7.20, 0.7.24 and 0.7.26 baseline artifacts. Bootstrap, Loader and addin are copied byte-for-byte from the matching installed baseline.
 
-Never install a transition package against a different seed version. These packages do not promote or publish Alpha or Stable.
+Never install a transition package against a different seed version. These are legacy Update2 transition packages, not part of the current Update3 release stream.
 
 ## Acceptance status
 
@@ -48,7 +48,7 @@ CI and product smoke tests are required for all four Revit targets. Live Revit a
 - the user-configured above-ceiling gap disabled/zero, enabled at a small value (for example 20 mm), and enabled at a larger value;
 - surface-only ceilings, multiple/disjoint ceiling solids, linked/mirrored models, local Plan Regions at different elevations, selected-area mode, room filters and AR floor exclusion.
 
-No Stable publication or main promotion is implied.
+No release or main integration is implied.
 
 
 ## Ceiling Plan Region and false-positive correction — 0.7.22 candidate
@@ -70,7 +70,7 @@ The structural source is selected separately by linked model, category and works
 
 Result replacement discovers PBCord-owned FilledRegions by their dedicated type prefix in the current view in addition to stored Extensible Storage IDs. If a valid check finds no ceiling targets, the existing delete-old option is honored and stale results are cleared. Room-filter mode and an explicitly disabled deletion option continue to preserve existing results. Area mode retains results outside the selected rectangle.
 
-Static and product-smoke regression tests cover distance direction and cleanup selection. CI and live Revit acceptance are still required; no Stable promotion is implied.
+Static and product-smoke regression tests cover distance direction and cleanup selection. CI and live Revit acceptance are still required; no release or main integration is implied.
 
 ## 0.7.24 — user-configured above-ceiling clearance interval
 
@@ -78,7 +78,7 @@ The above-ceiling value defines a real control zone above each patch's actual to
 
 ## Update3 first-install pilot
 
-The separate Bootstrap adapter and channel-free pilot installer use Core source 4ed8999cbd0c58b2fc1ade5c161dddade8b0accf. The primary manifest and engineering code remain unchanged. Legacy Update2 build scripts remain available; a separate Update3 pilot workflow produces first-install artifacts while the legacy unified candidate workflow remains available for existing installations. Joint live acceptance is pending. The pilot refuses existing installations.
+The separate Bootstrap adapter and channel-free pilot installer use Core source pin 0d89fa9b6e1b19473e7bea6800287feb15ca1864. The primary manifest and engineering code remain unchanged. Legacy Update2 build scripts remain available; a separate Update3 pilot workflow produces first-install artifacts while the legacy unified candidate workflow remains available for existing installations. Joint live acceptance is pending. The pilot refuses existing installations.
 
 ## 0.7.25 — finite MEP view-range correction
 
@@ -88,7 +88,7 @@ Respect explicit bottom/depth at the associated level and above it, instead of s
 
 Add `OST_StructuralTendons` ("Арматурные пучки несущих конструкций") to the ceiling-space category selector only. Default is off. Existing profiles remain opted out. The generic MEP catalog for other PBCord checks is unchanged. ProductSmoke verifies both availability and isolation from the shared category list.
 
-The Update 2.1 candidate pipeline also produces a direct 0.7.24 Alpha Folder-source update for users who have not yet moved to 0.7.25.
+A historical Update 2.1 candidate pipeline produced a 0.7.24 Folder-source transition package for users on that exact baseline. The former Alpha label is historical only; it is not a current release channel.
 
 
 ## 0.7.27 — nested family category isolation and nearest AR floor experiment
@@ -106,3 +106,8 @@ The Update 2.1 candidate pipeline also produces a direct 0.7.24 Alpha Folder-sou
 - AR floor collection remains document-scoped, not view-scoped, and now explicitly requests non-visible family geometry. Hidden-by-view and out-of-view-range floors remain eligible when their source model/workset is loaded and selected.
 - Additional text-note metrics are placed on separate lines. The drawing pass measures actual Revit TextNote bounding boxes before placement, searches a wider deterministic set of positions, and scores candidate leader segments against existing text boxes and previously placed leaders. Text collisions are avoided first; leader crossings are minimized when a collision-free route exists.
 - ProductSmoke covers Telephone Devices exclusion policy, multiline metrics, rectangle collision, leader crossing and leader-through-text rules. Live Revit acceptance is still required for linked floors, family geometry and dense annotation views. Bootstrap 2.1.0 and Loader 0.7.5 are unchanged.
+
+
+## Decision update — 2026-12-10
+
+The owner has cancelled Alpha/Stable branches and channels. Use one main branch and one release stream. All older channel wording in this file is superseded. Current candidate version is 0.7.28. Update3 first-install workflow run 48580420945 passed 4/4 Revit-year jobs, and the unified Update2 candidate run 48580420960 passed 4/4. These are CI results only; live Revit acceptance remains pending.
