@@ -8,7 +8,7 @@ The branch integrates:
 - reviewed PBCord 0.7.19 source snapshot (historically labelled Alpha) at `faf3db3bed905ab4a82465355217c17e389932c5`, including ceiling fixes 0.7.16–0.7.19;
 - the previously selected unified-development source, with the rectangle-scope experiment now removed.
 
-Linked source-document collection, linked Element handles, category matching, host/linked MEP collection and Plan Region visibility behavior remain in place. The current WFAS Core source pin is 0d89fa9b6e1b19473e7bea6800287feb15ca1864; other product repositories remain independent.
+Linked source-document collection, linked Element handles, category matching, host/linked MEP collection and Plan Region visibility behavior remain in place. The current WFAS Core source pin is d3bb31870f36d90076599ba5640df67ca7033c76; other product repositories remain independent.
 
 Candidate product version: **0.7.28**. Bootstrap 2.1.0 and Loader 0.7.5 remain unchanged.
 
@@ -114,4 +114,9 @@ The owner has cancelled Alpha/Stable branches and channels. Use one main branch 
 
 ## ToolsRegistry integration — 2026-12-10
 
-PBCord Loader now vendors the shared WFAS.ToolsRegistry ToolRegistry.cs source from public Core commit a005a36d02d9182dd7ec948b287088785da3b0ed. PB_Low, PB_Ceil and PB_Edit are Stable; PB_Update is Service; PB_Clear, PB_Back and PB_Info are Retired. The Work mode registry filters retired ribbon controls. This is a candidate implementation; Update2 and Update3 CI are running, and live Revit acceptance remains pending.
+PBCord Loader now vendors the shared WFAS.ToolsRegistry ToolRegistry.cs source from public Core commit d3bb31870f36d90076599ba5640df67ca7033c76. PB_Low, PB_Ceil and PB_Edit are Stable; PB_Update is Service; PB_Clear, PB_Back and PB_Info are Retired. The Work mode registry filters retired ribbon controls. The shared ToolsRegistry and Update3 source snapshots are pinned to public Core. PBCord Update3 first-install CI passed before the latest no-metadata cleanup; the latest run is revalidating. Live Revit acceptance remains pending.
+
+
+## Simple hot update — 2026-12-10
+
+PBCord PortRuntime now uses the same simple Update3 gate as WFAS_Calculations: Bootstrap verifies the package SHA256 and built-in AssemblyName/Version identity, then runtime validates the command set during activation. No MetadataWorker, Metadata48 or PEReader gate is used by the Update3 route. Legacy Update2 code is retained only until clean-install acceptance.
