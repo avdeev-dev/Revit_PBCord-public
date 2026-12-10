@@ -21,12 +21,8 @@ foreach($suite in @("GeometrySmoke","RuntimeSmoke","SourceImportSmoke","ProductS
     if($tf -eq 'net48'){& (Join-Path $suiteOut "$suite.exe")}else{dotnet (Join-Path $suiteOut "$suite.dll")}
     if($LASTEXITCODE -ne 0){throw "Regression test failed: $suite"}
 }
-if($RevitVersion -eq '2024'){
-    dotnet build tools/update2/Metadata48/Metadata48.csproj -c Release --no-incremental
-    if($LASTEXITCODE -ne 0){throw 'Isolated metadata build failed'}
-}
 foreach($project in @('PBCord.csproj','src/Loader/PBCord.Loader.csproj')){
-    dotnet build $project -c Release "-p:RevitVersion=$RevitVersion" '-p:DeployToRevit=false' "-p:PluginVersion=$version" "-p:LoaderVersion=$loaderVersion" "-p:WFASUpdate2Metadata48=$($RevitVersion -eq '2024')" --no-incremental
+    dotnet build $project -c Release "-p:RevitVersion=$RevitVersion" '-p:DeployToRevit=false' "-p:PluginVersion=$version" "-p:LoaderVersion=$loaderVersion" '-p:WFASUpdate2Metadata48=false' --no-incremental
     if($LASTEXITCODE -ne 0){throw "Build failed: $project"}
 }
 & ./tools/update3/build-bootstrap.ps1 -RevitVersion $RevitVersion
