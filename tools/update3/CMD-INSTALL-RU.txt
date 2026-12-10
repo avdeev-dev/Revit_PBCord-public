@@ -21,6 +21,7 @@ if not exist "%WFAS_SOURCE%\PAYLOAD\PBCord.addin" echo ERROR: addin manifest mis
 if not exist "%WFAS_SOURCE%\PAYLOAD\PBCord\PBCord.Bootstrap.dll" echo ERROR: Bootstrap DLL missing
 if not exist "%WFAS_SOURCE%\PAYLOAD\PBCord\seed.zip" echo ERROR: seed archive missing
 if not exist "%WFAS_SOURCE%\PAYLOAD\PBCord\seed-release.txt" echo ERROR: seed descriptor missing
+if exist "%LOCALAPPDATA%\WFAS\Update2\PBCord\%WFAS_YEAR%" echo STOP: legacy Update2 store
 if exist "%LOCALAPPDATA%\WFAS\Update3\PBCord\%WFAS_YEAR%" echo STOP: existing Update3 store
 if exist "%LOCALAPPDATA%\WFAS\Update21\PBCord\%WFAS_YEAR%" echo STOP: legacy Update21 store
 if exist "%WFAS_DEST%\PBCord.addin" echo STOP: user addin manifest already exists
