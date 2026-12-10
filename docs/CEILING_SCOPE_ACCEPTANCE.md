@@ -156,3 +156,14 @@ An independent checkbox enables the experimental AR floor method. The default ce
 
 
 The 0.7.27 candidate workflow also carries a direct 0.7.26-to-0.7.27 Folder-source kit for the immediately previous installed Alpha version.
+
+
+## 0.7.28 — work-zone exclusion, full element floor measurement and label layout
+
+1. Place the reported `SMNX_TD_в_Рабочая зона` family (category `OST_TelephoneDevices`) inside/alongside a selected `OST_MechanicalEquipment` family. With «Оборудование» selected, verify the work-zone geometry does not create a ceiling violation while the parent equipment body remains checked. Repeat with other nested categories and shared/non-shared family configurations.
+2. Keep the AR floor selected but hide it in the active plan using Hide in View, a view filter, or a view range that excludes it. With the experimental nearest-floor checkbox enabled, verify the same local floor elevation is returned. Repeat with a floor in a linked AR model, multiple link instances/transforms, split floor fragments, openings, sloped floors and a lower floor beneath an opening. A closed/unloaded source workset is outside this guarantee and must be reported as unavailable.
+3. For pipes, ducts, trays, fittings and equipment that cross the ceiling plane, verify the experimental floor height is measured from the original lower surface of the element, not the artificial horizontal face produced by clipping the element at the ceiling underside/top. Confirm sample points remain within the local XY bounds of the checked part.
+4. On a dense plan with at least 20 marks, compare labels before/after: text boxes must not overlap existing notes or each other; leaders should avoid passing through text and crossing other leaders where a clear alternative exists. Check long multi-metric labels, short labels, above-ceiling labels, labels at view boundaries and 1:50/1:100/1:200 scales. Confirm no labels silently disappear.
+5. Check performance with 100+ labels and confirm temporary measurement notes are removed before commit. Verify that only final PBCord-owned notes and fills are retained.
+
+CI and ProductSmoke do not replace these live Revit checks. Candidate only; no Stable promotion.

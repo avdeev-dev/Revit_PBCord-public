@@ -55,6 +55,16 @@ static class Program {
   Check(NestedFamilyGeometryRules.ShouldExclude(structuralTendonCategory,excludedNestedCategories), "exclude unselected nested structural tendon geometry");
   Check(!NestedFamilyGeometryRules.ShouldExclude(mechanicalEquipmentCategory,excludedNestedCategories), "retain selected parent equipment geometry");
   Check(!NestedFamilyGeometryRules.ShouldExclude(null,excludedNestedCategories), "retain geometry when nested category cannot be resolved");
+  const long telephoneDevicesCategory=903;
+  var excludedWorkZoneCategories=new long[]{structuralTendonCategory,telephoneDevicesCategory};
+  Check(NestedFamilyGeometryRules.ShouldExclude(telephoneDevicesCategory,excludedWorkZoneCategories), "exclude nested Telephone Devices work-zone geometry");
+  Check(CeilingLabelRules.AppendMetrics("ОВ — 3,824 м",new[]{"зазор: 11 мм","от пола АР: 3,824 м"})=="ОВ — 3,824 м\nзазор: 11 мм\nот пола АР: 3,824 м", "format additional label metrics on separate lines");
+  Check(LabelCollisionRules.OverlapArea((0,0,10,10),(5,5,15,15))==25, "detect overlapping text rectangles");
+  Check(LabelCollisionRules.OverlapArea((0,0,10,10),(10,0,20,10))==0, "allow touching text rectangle edges");
+  Check(LabelCollisionRules.SegmentsProperlyIntersect(0,0,10,10,0,10,10,0), "detect crossing leader lines");
+  Check(!LabelCollisionRules.SegmentsProperlyIntersect(0,0,10,0,10,0,20,0), "ignore leader lines sharing only an endpoint");
+  Check(LabelCollisionRules.SegmentIntersectsRectangle(-1,5,11,5,0,0,10,10), "detect leader line crossing another text block");
+  Check(!LabelCollisionRules.SegmentIntersectsRectangle(-1,-1,0,0,10,10,11,11), "allow leader line outside text block");
   var floorCandidates=new (double ElementBottomZ,double FloorTopZ)[]{(3.0,0.0),(3.0,2.85),(3.0,3.2),(double.NaN,2.9)};
   Check(CeilingLabelRules.NearestFloorCandidateIndex(floorCandidates,0.001)==1, "choose nearest actual AR floor beneath sampled element geometry");
   var noFloorCandidates=new (double ElementBottomZ,double FloorTopZ)[]{(3.0,3.2),(double.NaN,0.0)};

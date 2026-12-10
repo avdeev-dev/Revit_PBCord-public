@@ -80,6 +80,8 @@ namespace PBCord
         public ElementId Id;
         public string Category = "";
         public Solid Solid;
+        // Full geometry before ceiling/vertical clipping, scoped to the same room and AR-floor exclusion.
+        public List<Solid> MeasurementSolids;
         public XYZ Axis;
         public XYZ Point;
         public double MinZ, MaxZ;
@@ -963,6 +965,9 @@ namespace PBCord
             var selectedCategoryIds = new HashSet<long>(o.Categories.Select(category => (long)category));
             var excludedNestedCategoryIds = new HashSet<long>(CategoryCatalog.CeilingMep
                 .Select(category => (long)category.Cat).Where(categoryId => !selectedCategoryIds.Contains(categoryId)));
+            // Revit work-zone families are commonly modelled as nested Telephone Devices,
+            // not as a Mechanical Equipment subcomponent.
+            excludedNestedCategoryIds.Add((long)BuiltInCategory.OST_TelephoneDevices);
             var excludedNestedGeometryCounts = new Dictionary<long, int>();
             int hiddenCnt = 0, vertical = 0, mepPlanRegionCandidates = 0;
             foreach (var src in sources.Where(s => s.Use))
@@ -1146,7 +1151,7 @@ namespace PBCord
                                 foreach(var part in belowParts)
                                 {
                                     var partBounds=SolidBox(part);
-                                    AddPart(c,cand,patch,part,partBounds,"below");
+                                    AddPart(c,cand,patch,part,partBounds,"below",scoped);
                                     below++;
                                 }
                             }
@@ -1169,7 +1174,7 @@ namespace PBCord
                             foreach(var part in crossParts)
                             {
                                 var partBounds=SolidBox(part);
-                                AddPart(c,cand,patch,part,partBounds,"cross");
+                                AddPart(c,cand,patch,part,partBounds,"cross",scoped);
                                 cross++;
                             }
 
@@ -1179,7 +1184,7 @@ namespace PBCord
                                 foreach(var part in aboveParts)
                                 {
                                     var partBounds=SolidBox(part);
-                                    AddPart(c,cand,patch,part,partBounds,"above");
+                                    AddPart(c,cand,patch,part,partBounds,"above",scoped);
                                     above++;
                                 }
                             }
@@ -1194,7 +1199,9 @@ namespace PBCord
             {
                 var nestedSummary = excludedNestedGeometryCounts.OrderBy(kv => kv.Key).Select(kv =>
                 {
-                    string name = CategoryCatalog.CeilingMep.FirstOrDefault(category => (long)category.Cat == kv.Key).Name;
+                    string name = kv.Key == (long)BuiltInCategory.OST_TelephoneDevices
+                        ? "Телефонные устройства"
+                        : CategoryCatalog.CeilingMep.FirstOrDefault(category => (long)category.Cat == kv.Key).Name;
                     return $"{(string.IsNullOrWhiteSpace(name) ? kv.Key.ToString(CultureInfo.InvariantCulture) : name)} — {kv.Value}";
                 });
                 log.Add("Геометрия вложенных семейств невыбранных категорий исключена: " + string.Join("; ", nestedSummary) + ".");
@@ -1229,11 +1236,12 @@ namespace PBCord
                 log.Add($"Геометрические операции не удались для отдельных участков: вертикальная обрезка — {ceilingVerticalClipFailures}, контур потолка — {ceilingFootprintClipFailures} (тип первой ошибки: {clipFailureType}). Эти участки пропущены, проверка продолжена.");
             log.Add($"Геометрическая проверка: {geometryTimer.ElapsedMilliseconds} мс; кэш тел: {solCache.Count} элементов.");
             void AddPart(AbCeil cz, (Element e, AbSource src, Transform tr, Box hb, XYZ axis, string kind, (int source, int instance) slot) cand,
-                         AbCeilingPatch patch, Solid s, Box sb, string rel)
+                         AbCeilingPatch patch, Solid s, Box sb, string rel, List<Solid> measurementSolids)
             {
                 cz.Parts.Add(new AbPart
                 {
-                    Src = cand.src, Id = cand.e.Id, Category = cand.e.Category?.Name ?? "", Solid = s, Axis = cand.axis,
+                    Src = cand.src, Id = cand.e.Id, Category = cand.e.Category?.Name ?? "", Solid = s,
+                    MeasurementSolids = measurementSolids, Axis = cand.axis,
                     MinZ = sb.MinZ, MaxZ = sb.MaxZ, CeilingBottomZ=patch.BottomZ, CeilingTopZ=patch.TopZ,
                     Rel = rel, ByCeiling = cz,
                     Point = new XYZ((sb.MinX + sb.MaxX) / 2, (sb.MinY + sb.MaxY) / 2, sb.MinZ)
@@ -1281,7 +1289,7 @@ namespace PBCord
                     {
                         if (o.UseNearestArFloor)
                         {
-                            value = FindNearestFloorUnderElement(floors, p.Solid, p.Point, p.MinZ, out int samples);
+                            value = FindNearestFloorUnderElement(floors, p.MeasurementSolids, p.Solid, p.Point, p.MinZ, out int samples);
                             nearestFloorSampleCount += samples;
                         }
                         else
@@ -1367,7 +1375,7 @@ namespace PBCord
                     if (height.HasValue) values.Add($"до низа плиты КР: {(U.ToMm(height.Value) / 1000.0).ToString("0.000", ru)} м");
                 }
                 if (p.Rel == "cross") values.Add("проходит сквозь потолок");
-                return values.Count > 0 ? " · " + string.Join(" · ", values) : "";
+                return CeilingLabelRules.AppendMetrics("", values);
             }
             string Fill(string models, AbPart p) => (o.LabelMask ?? "{models} — {h} м")
                 .Replace("{models}", models).Replace("{h}", H(p))
@@ -1514,84 +1522,185 @@ namespace PBCord
                         }
                 }
 
-                // ---- подписи: свободное место вокруг точки (8 направлений), выноска к точке участка
+                // ---- подписи: фактические габариты TextNote + поиск без пересечения текста и с минимизацией пересечений выносок
                 double textMm = 2.5;
                 try { textMm = U.ToMm((doc.GetElement(o.TextTypeId) as TextNoteType)?.get_Parameter(BuiltInParameter.TEXT_SIZE)?.AsDouble() ?? U.Mm(2.5)); } catch { }
                 double sc = Math.Max(1, view.Scale);
                 double hTxt = U.Mm(textMm * 1.45) * sc, charW = U.Mm(textMm * 0.62) * sc, pad = U.Mm(0.8) * sc;
+                var measurements = new List<(AbLabel Label, ElementId TypeId, ElementId TempId, double Width, double Height)>();
+                var temporaryIds = new List<ElementId>();
+                int labelsMade = 0, stillOverlap = 0, leaderCrossings = 0, leaderThroughText = 0, actualTextOverlaps = 0;
+
+                // Measure the real Revit text bounds first. A character-count estimate is unreliable
+                // for Cyrillic, punctuation, multi-line suffixes and different text-note types.
+                if (o.TextTypeId != ElementId.InvalidElementId)
+                {
+                    foreach (var it in labels)
+                    {
+                        var tt = it.Kind == "above" ? textAbove : textBelow;
+                        var lines = (it.Text ?? "").Split('\n');
+                        double fallbackWidth = Math.Max(charW, lines.Select(line => line.Length).DefaultIfEmpty(1).Max() * charW);
+                        double fallbackHeight = Math.Max(hTxt, lines.Length * hTxt);
+                        ElementId tempId = ElementId.InvalidElementId;
+                        try
+                        {
+                            var temp = TextNote.Create(doc, view.Id, new XYZ(it.End.X, it.End.Y, z0), it.Text,
+                                new TextNoteOptions(tt) { HorizontalAlignment = HorizontalTextAlignment.Left });
+                            tempId = temp.Id;
+                            temporaryIds.Add(temp.Id);
+                        }
+                        catch { }
+                        measurements.Add((it, tt, tempId, fallbackWidth, fallbackHeight));
+                    }
+
+                    if (temporaryIds.Count > 0)
+                    {
+                        doc.Regenerate();
+                        for (int i = 0; i < measurements.Count; i++)
+                        {
+                            var item = measurements[i];
+                            var temp = item.TempId != ElementId.InvalidElementId ? doc.GetElement(item.TempId) as TextNote : null;
+                            var bb = temp?.get_BoundingBox(view);
+                            if (bb != null)
+                            {
+                                double width = Math.Max(U.Mm(0.1), bb.Max.X - bb.Min.X);
+                                double height = Math.Max(U.Mm(0.1), bb.Max.Y - bb.Min.Y);
+                                measurements[i] = (item.Label, item.TypeId, item.TempId, width, height);
+                            }
+                        }
+                        doc.Delete(temporaryIds);
+                        doc.Regenerate();
+                    }
+                }
+
                 var placed = new List<(double x0, double y0, double x1, double y1)>();
+                var placedText = new List<(double x0, double y0, double x1, double y1)>();
+                var existingTextRects = new List<(double x0, double y0, double x1, double y1)>();
                 foreach (var note in new FilteredElementCollector(doc, view.Id).OfClass(typeof(TextNote)).Cast<TextNote>())
                 {
                     var bb = note.get_BoundingBox(view);
                     if (bb == null) continue;
                     var bounds = Box.FromBoundingBox(bb, Transform.Identity);
-                    placed.Add((bounds.MinX - pad, bounds.MinY - pad, bounds.MaxX + pad, bounds.MaxY + pad));
+                    var rect = (bounds.MinX - pad, bounds.MinY - pad, bounds.MaxX + pad, bounds.MaxY + pad);
+                    placed.Add(rect);
+                    placedText.Add(rect);
+                    existingTextRects.Add(rect);
                 }
-                foreach (var it in labels) placed.Add((it.End.X - pad, it.End.Y - pad, it.End.X + pad, it.End.Y + pad));
-                double Overlap((double x0, double y0, double x1, double y1) r)
-                {
-                    double sum = 0;
-                    foreach (var q in placed)
-                    {
-                        double w = Math.Min(r.x1, q.x1) - Math.Max(r.x0, q.x0), h = Math.Min(r.y1, q.y1) - Math.Max(r.y0, q.y0);
-                        if (w > 0 && h > 0) sum += w * h;
-                    }
-                    return sum;
-                }
-                var dirs = new[] { (1.0, 1.0), (-1.0, 1.0), (1.0, -1.0), (-1.0, -1.0), (1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0) };
-                int labelsMade = 0, stillOverlap = 0;
+                // Do not place a text block over another label's element anchor.
+                foreach (var it in labels)
+                    placed.Add((it.End.X - pad, it.End.Y - pad, it.End.X + pad, it.End.Y + pad));
+
+                var directions = Enumerable.Range(0, 16)
+                    .Select(i => (x: Math.Cos(i * Math.PI / 8.0), y: Math.Sin(i * Math.PI / 8.0))).ToArray();
+                var placedLeaders = new List<(double x0, double y0, double x1, double y1)>();
+                var finalTextNotes = new List<ElementId>();
+
                 if (o.TextTypeId != ElementId.InvalidElementId)
-                    foreach (var it in labels.OrderBy(x => x.MinZ))
+                    foreach (var item in measurements.OrderByDescending(x => x.Width).ThenBy(x => x.Label.MinZ))
                     {
+                        var it = item.Label;
                         XYZ end = new XYZ(it.End.X, it.End.Y, z0);
-                        double w = it.Text.Length * charW + 2 * pad;
-                        XYZ bestPos = null;
+                        double width = Math.Max(U.Mm(0.1), item.Width);
+                        double height = Math.Max(U.Mm(0.1), item.Height);
+                        double gap = Math.Max(U.Mm(3) * sc, pad * 2);
+                        double step = Math.Max(U.Mm(10) * sc, height * 1.15);
+                        int rings = o.SpreadLabels ? 24 : 1;
+                        double bestScore = double.PositiveInfinity, bestOverlap = double.PositiveInfinity;
+                        int bestTextHits = int.MaxValue, bestCrossings = int.MaxValue;
+                        XYZ bestPos = null, bestLeaderStart = null;
                         bool bestLeft = true;
-                        double bestOv = double.MaxValue;
-                        (double, double, double, double) bestRect = default;
-                        int rings = o.SpreadLabels ? 7 : 1;
-                        for (int k = 1; k <= rings && bestOv > 0; k++)
-                            foreach (var (dx, dy) in dirs)
+                        (double x0, double y0, double x1, double y1) bestRect = default;
+                        bool clearInRing = false;
+
+                        for (int ring = 1; ring <= rings && !clearInRing; ring++)
+                        {
+                            clearInRing = false;
+                            foreach (var dir in directions)
                             {
-                                double dist = U.Mm(7) * sc * k;
-                                double len = Math.Sqrt(dx * dx + dy * dy);
-                                XYZ anchor = end + new XYZ(dx / len * dist, dy / len * dist, 0);
-                                bool left = dx >= 0;
-                                double x0 = left ? anchor.X : anchor.X - w, x1 = left ? anchor.X + w : anchor.X;
-                                double y1 = anchor.Y + hTxt / 2, y0 = y1 - hTxt;
+                                double distance = gap + step * ring;
+                                XYZ anchor = end + new XYZ(dir.x * distance, dir.y * distance, 0);
+                                bool leftAligned = dir.x >= 0;
+                                double x0 = leftAligned ? anchor.X + gap : anchor.X - gap - width;
+                                double x1 = x0 + width;
+                                double y0 = anchor.Y - height / 2.0;
+                                double y1 = anchor.Y + height / 2.0;
                                 var rect = (x0 - pad, y0 - pad, x1 + pad, y1 + pad);
-                                double ov = Overlap(rect);
-                                if (ov < bestOv) { bestOv = ov; bestPos = new XYZ(anchor.X, y1, z0); bestLeft = left; bestRect = rect; }
-                                if (ov <= 0) break;
+                                double overlap = placed.Sum(q => LabelCollisionRules.OverlapArea(rect, q));
+                                double leaderX = leftAligned ? x0 : x1;
+                                double leaderY = Math.Max(y0, Math.Min(y1, end.Y));
+                                int textHits = placedText.Count(q => LabelCollisionRules.SegmentIntersectsRectangle(
+                                    end.X, end.Y, leaderX, leaderY, q.x0, q.y0, q.x1, q.y1));
+                                int crossings = placedLeaders.Count(q => LabelCollisionRules.SegmentsProperlyIntersect(
+                                    end.X, end.Y, leaderX, leaderY, q.x0, q.y0, q.x1, q.y1));
+                                double leaderLength = Math.Sqrt((leaderX - end.X) * (leaderX - end.X) +
+                                                                (leaderY - end.Y) * (leaderY - end.Y));
+                                double score = overlap * 1e9 + textHits * 1e7 + crossings * 1e6 + leaderLength;
+                                if (score < bestScore)
+                                {
+                                    bestScore = score;
+                                    bestOverlap = overlap;
+                                    bestTextHits = textHits;
+                                    bestCrossings = crossings;
+                                    bestLeft = leftAligned;
+                                    bestPos = new XYZ(leftAligned ? x0 : x1, y1, z0);
+                                    bestLeaderStart = new XYZ(leaderX, leaderY, z0);
+                                    bestRect = rect;
+                                }
+                                if (overlap <= 1e-10 && textHits == 0 && crossings == 0) clearInRing = true;
                             }
-                        if (bestPos == null || bestOv > 0) { stillOverlap++; continue; }
-                        placed.Add(bestRect);
-                        var pos = bestPos; bool endLeft = bestLeft; var txt = it.Text;
-                        var tt = it.Kind == "above" ? textAbove : textBelow;
+                        }
+
+                        if (bestPos == null) continue;
                         try
                         {
-                            var tn = TextNote.Create(doc, view.Id, pos, txt, new TextNoteOptions(tt)
+                            var tn = TextNote.Create(doc, view.Id, bestPos, it.Text, new TextNoteOptions(item.TypeId)
                             {
-                                HorizontalAlignment = endLeft ? HorizontalTextAlignment.Left : HorizontalTextAlignment.Right
+                                HorizontalAlignment = bestLeft ? HorizontalTextAlignment.Left : HorizontalTextAlignment.Right
                             });
                             created.Add(tn.Id);
+                            finalTextNotes.Add(tn.Id);
                             labelsMade++;
                             try
                             {
-                                var leader = tn.AddLeader(endLeft ? TextNoteLeaderTypes.TNLT_STRAIGHT_L : TextNoteLeaderTypes.TNLT_STRAIGHT_R);
+                                var leader = tn.AddLeader(bestLeft ? TextNoteLeaderTypes.TNLT_STRAIGHT_L : TextNoteLeaderTypes.TNLT_STRAIGHT_R);
                                 leader.End = end;
                             }
                             catch { }
+                            placed.Add(bestRect);
+                            placedText.Add(bestRect);
+                            placedLeaders.Add((end.X, end.Y, bestLeaderStart.X, bestLeaderStart.Y));
+                            if (bestOverlap > 1e-10) stillOverlap++;
+                            leaderThroughText += bestTextHits;
+                            leaderCrossings += bestCrossings;
                         }
                         catch { }
                     }
+
+                if (finalTextNotes.Count > 0)
+                {
+                    doc.Regenerate();
+                    var actualPlaced = new List<(double x0, double y0, double x1, double y1)>(existingTextRects);
+                    foreach (var id in finalTextNotes)
+                    {
+                        var note = doc.GetElement(id) as TextNote;
+                        var bb = note?.get_BoundingBox(view);
+                        if (bb == null) continue;
+                        var bounds = Box.FromBoundingBox(bb, Transform.Identity);
+                        var rect = (bounds.MinX - pad, bounds.MinY - pad, bounds.MaxX + pad, bounds.MaxY + pad);
+                        if (actualPlaced.Any(q => LabelCollisionRules.OverlapArea(rect, q) > 1e-10)) actualTextOverlaps++;
+                        actualPlaced.Add(rect);
+                    }
+                }
 
                 Save(view, keep.Concat(created).ToList());
                 if (t.Commit() != TransactionStatus.Committed) throw new InvalidOperationException("Оформление не зафиксировано.");
                 _simplifyTol = 0;
                 log.Add($"Графика: областей {regions}, вершин контуров {vertices}" + (o.LightGraphics ? " (облегчённый режим)." : "."));
                 log.Add($"На плане: подписей {labelsMade}" +
-                        (stillOverlap > 0 ? $", без свободного места {stillOverlap} — пропущены во избежание наложения" : "") +
+                        (stillOverlap > 0 ? $", текстовых блоков с неизбежным наложением — {stillOverlap}" : "") +
+                        (leaderThroughText > 0 ? $", выносных линий через текст — {leaderThroughText}" : "") +
+                        (leaderCrossings > 0 ? $", пересечений выносок — {leaderCrossings}" : "") +
+                        (actualTextOverlaps > 0 ? $", фактических пересечений габаритов текста после регенерации — {actualTextOverlaps}" : "") +
                         (cleaner.Deleted > 0 ? $". Revit отклонил и плагин убрал областей: {cleaner.Deleted}" : "") + ".");
                 return created.Count;
             }
@@ -1745,18 +1854,19 @@ namespace PBCord
             if(src?.Doc==null||o.FloorCategoryId==0||o.FloorCategoryId==ElementId.InvalidElementId.Value)
                 throw new InvalidOperationException("Модель или категория пола АР недоступна.");
             string ws=(o.FloorWorkset??"").Trim();
+            // Document-scoped, not view-scoped: floors hidden in the active plan or outside its view range still count.
             foreach(var tr in src.Transforms)
                 foreach(Element e in new FilteredElementCollector(src.Doc).OfCategoryId(new ElementId(o.FloorCategoryId)).WhereElementIsNotElementType())
                 {
                     pr.Report(0);
                     if(Excluded(e)||ws.Length>0&&!string.Equals((WorksetName(e)??"").Trim(),ws,StringComparison.OrdinalIgnoreCase))continue;
-                    var solids=Solids(e,tr,()=>pr.Report(0),o.ExcludeFloorGeometry);
+                    var solids=Solids(e,tr,()=>pr.Report(0),o.ExcludeFloorGeometry,includeNonVisibleObjects:true);
                     if(solids.Count==0){missing++;continue;}
                     var box=SolidBox(solids[0]);
                     foreach(var solid in solids.Skip(1))box=Union(box,SolidBox(solid));
                     result.Add(new AbFloor{Solids=solids,B=box});
                 }
-            log.Add($"Пол АР: элементов с объёмом {result.Count}; без объёма {missing}.");
+            log.Add($"Пол АР: элементов с объёмом {result.Count}; без объёма {missing}. Геометрия получена из выбранной модели без фильтра видимости текущего плана.");
             return result;
         }
         static List<AbFloor> CollectStructuralSlabs(AbOptions o,List<AbSource> sources,List<string> log,IProgressSink pr)
@@ -1975,55 +2085,80 @@ namespace PBCord
             }
             return best;
         }
-        static List<XYZ> BottomSurfaceSamples(Solid body)
+        static List<XYZ> BottomSurfaceSamples(IEnumerable<Solid> bodies, Box? sampleBounds)
         {
-            const int maximumSamples = 192;
+            const int maximumSamples = 256;
+            const int maximumTrianglesPerFace = 32;
             var samples = new List<XYZ>();
             var seen = new HashSet<(long X, long Y, long Z)>();
-            if (body == null) return samples;
+            double xyTolerance = U.Mm(25);
 
-            foreach (Face face in body.Faces)
+            void AddSample(Face face, XYZ candidate)
             {
-                if (samples.Count >= maximumSamples) break;
-                Mesh mesh;
-                try { mesh = face.Triangulate(0.5); }
-                catch { continue; }
-                int triangleCount = mesh?.NumTriangles ?? 0;
-                if (triangleCount == 0) continue;
-
-                int perFace = Math.Min(24, maximumSamples - samples.Count);
-                int stride = Math.Max(1, (int)Math.Ceiling((double)triangleCount / perFace));
-                for (int i = 0; i < triangleCount && samples.Count < maximumSamples; i += stride)
+                if (candidate == null || samples.Count >= maximumSamples) return;
+                IntersectionResult projection;
+                XYZ normal;
+                try
                 {
-                    var triangle = mesh.get_Triangle(i);
-                    XYZ a = triangle.get_Vertex(0), b = triangle.get_Vertex(1), c = triangle.get_Vertex(2);
-                    var centroid = new XYZ((a.X + b.X + c.X) / 3.0, (a.Y + b.Y + c.Y) / 3.0, (a.Z + b.Z + c.Z) / 3.0);
-                    IntersectionResult projection;
-                    XYZ normal;
-                    try
-                    {
-                        projection = face.Project(centroid);
-                        if (projection == null || projection.Distance > U.Mm(10)) continue;
-                        normal = face.ComputeNormal(projection.UVPoint);
-                    }
-                    catch { continue; }
-                    if (normal == null || normal.Z >= -0.10) continue;
+                    projection = face.Project(candidate);
+                    if (projection == null || projection.Distance > U.Mm(10)) return;
+                    normal = face.ComputeNormal(projection.UVPoint);
+                }
+                catch { return; }
+                if (normal == null || normal.Z >= -0.10) return;
 
-                    XYZ point = projection.XYZPoint ?? centroid;
-                    var key = ((long)Math.Round(point.X / U.Mm(50)),
-                               (long)Math.Round(point.Y / U.Mm(50)),
-                               (long)Math.Round(point.Z / U.Mm(50)));
-                    if (seen.Add(key)) samples.Add(point);
+                XYZ point = projection.XYZPoint ?? candidate;
+                if (sampleBounds.HasValue)
+                {
+                    var bounds = sampleBounds.Value;
+                    if (point.X < bounds.MinX - xyTolerance || point.X > bounds.MaxX + xyTolerance ||
+                        point.Y < bounds.MinY - xyTolerance || point.Y > bounds.MaxY + xyTolerance) return;
+                }
+                var key = ((long)Math.Round(point.X / U.Mm(25)),
+                           (long)Math.Round(point.Y / U.Mm(25)),
+                           (long)Math.Round(point.Z / U.Mm(25)));
+                if (seen.Add(key)) samples.Add(point);
+            }
+
+            foreach (Solid body in bodies ?? Enumerable.Empty<Solid>())
+            {
+                if (body == null) continue;
+                foreach (Face face in body.Faces)
+                {
+                    if (samples.Count >= maximumSamples) break;
+                    Mesh mesh;
+                    try { mesh = face.Triangulate(0.5); }
+                    catch { continue; }
+                    int triangleCount = mesh?.NumTriangles ?? 0;
+                    if (triangleCount == 0) continue;
+
+                    int budget = Math.Min(maximumTrianglesPerFace, maximumSamples - samples.Count);
+                    int stride = Math.Max(1, (int)Math.Ceiling((double)triangleCount / budget));
+                    for (int i = 0; i < triangleCount && samples.Count < maximumSamples; i += stride)
+                    {
+                        var triangle = mesh.get_Triangle(i);
+                        XYZ a = triangle.get_Vertex(0), b = triangle.get_Vertex(1), c = triangle.get_Vertex(2);
+                        XYZ centroid = new XYZ((a.X + b.X + c.X) / 3.0, (a.Y + b.Y + c.Y) / 3.0, (a.Z + b.Z + c.Z) / 3.0);
+                        AddSample(face, centroid);
+                        AddSample(face, new XYZ((a.X + b.X) / 2.0, (a.Y + b.Y) / 2.0, (a.Z + b.Z) / 2.0));
+                        AddSample(face, new XYZ((b.X + c.X) / 2.0, (b.Y + c.Y) / 2.0, (b.Z + c.Z) / 2.0));
+                        AddSample(face, new XYZ((c.X + a.X) / 2.0, (c.Y + a.Y) / 2.0, (c.Z + a.Z) / 2.0));
+                    }
                 }
             }
             return samples;
         }
 
-        static ArFloorMeasurement FindNearestFloorUnderElement(List<AbFloor> floors, Solid body,
+        static ArFloorMeasurement FindNearestFloorUnderElement(List<AbFloor> floors,
+                                                                 IList<Solid> measurementSolids, Solid partSolid,
                                                                  XYZ fallbackPoint, double fallbackBottomZ,
                                                                  out int sampleCount)
         {
-            var samples = BottomSurfaceSamples(body);
+            // Use the uncut element geometry, but only where it overlaps this particular ceiling part in XY.
+            Box? localBounds = partSolid != null ? (Box?)SolidBox(partSolid) : null;
+            var samples = BottomSurfaceSamples(measurementSolids, localBounds);
+            if (samples.Count == 0 && (measurementSolids == null || measurementSolids.Count == 0) && partSolid != null)
+                samples = BottomSurfaceSamples(new[] { partSolid }, localBounds);
             if (samples.Count == 0 && fallbackPoint != null)
                 samples.Add(new XYZ(fallbackPoint.X, fallbackPoint.Y, fallbackBottomZ));
             sampleCount = samples.Count;

@@ -1,0 +1,26 @@
+{
+  "repository": "avdeev-dev/Revit_PBCord-public",
+  "commit": "6c92332f33642ef47851bb78e213e5bed81066e0",
+  "run": 48395340490,
+  "version": "0.7.27",
+  "next": "0.7.28",
+  "loaderVersion": "0.7.5",
+  "artifacts": {
+    "2024": {
+      "id": 16330358691,
+      "digest": "sha256:6a35950f177a057f71114bb89d9df6fd508ac87721069948e2f93b8b9720ee89"
+    },
+    "2025": {
+      "id": 16329554783,
+      "digest": "sha256:09a76e9e8fbb977bdb1c8ba86e8a84e05e05c7518fe5b3974a78bd7b27c925de"
+    },
+    "2026": {
+      "id": 16328434677,
+      "digest": "sha256:6840fba2760da4ca6522e90c75cd2e30e7386a327df747ca1c4da0eda0973f28"
+    },
+    "2027": {
+      "id": 16331205584,
+      "digest": "sha256:b8350287d3588c0f4231f40f3a5ff49094fbeeda1c29679752c857893813be4e"
+    }
+  }
+}

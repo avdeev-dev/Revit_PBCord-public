@@ -128,6 +128,14 @@ assert 'ceiling-folder-baseline-0.7.26' in folder_builder_26
 assert 'ceiling-folder-output-0.7.26' in folder_builder_26
 assert 'PBCord-Update21-Folder-0.7.26-Revit' in (root/'.github/workflows/unified-candidate.yml').read_text(encoding='utf-8-sig')
 
+folder_builder_27 = (root/'tools/update2/ceiling-folder/build-from-0.7.27.ps1').read_text(encoding='utf-8-sig')
+folder_pack_27 = (root/'tools/update2/ceiling-folder/pack-from-0.7.27.py').read_text(encoding='utf-8-sig')
+assert 'baseline-0.7.27.json' in folder_builder_27
+assert 'ceiling-folder-input-0.7.27' in folder_builder_27
+assert 'ceiling-folder-baseline-0.7.27' in folder_builder_27
+assert 'ceiling-folder-output-0.7.27' in folder_builder_27
+assert 'PBCord-Update21-Folder-0.7.27-Revit' in (root/'.github/workflows/unified-candidate.yml').read_text(encoding='utf-8-sig')
+
 folder_builder_20 = (root/'tools/update2/ceiling-folder/build-from-0.7.20.ps1').read_text(encoding='utf-8-sig')
 folder_pack_20 = (root/'tools/update2/ceiling-folder/pack-from-0.7.20.py').read_text(encoding='utf-8-sig')
 assert 'baseline-0.7.20.json' in folder_builder_20
@@ -141,11 +149,13 @@ baseline_17 = (root/'tools/update2/ceiling-folder/baseline-0.7.17.json').read_te
 baseline_20 = (root/'tools/update2/ceiling-folder/baseline-0.7.20.json').read_text(encoding='utf-8-sig')
 baseline_24 = (root/'tools/update2/ceiling-folder/baseline-0.7.24.json').read_text(encoding='utf-8-sig')
 baseline_26 = (root/'tools/update2/ceiling-folder/baseline-0.7.26.json').read_text(encoding='utf-8-sig')
-assert '"next": "0.7.27"' in baseline_19
-assert '"next": "0.7.27"' in baseline_17
-assert '"next": "0.7.27"' in baseline_20
-assert '"next": "0.7.27"' in baseline_24
-assert '"next": "0.7.27"' in baseline_26
+baseline_27 = (root/'tools/update2/ceiling-folder/baseline-0.7.27.json').read_text(encoding='utf-8-sig')
+assert '"next": "0.7.28"' in baseline_19
+assert '"next": "0.7.28"' in baseline_17
+assert '"next": "0.7.28"' in baseline_20
+assert '"next": "0.7.28"' in baseline_24
+assert '"next": "0.7.28"' in baseline_26
+assert '"next": "0.7.28"' in baseline_27
 
 assert 'GetSubComponentIds()' in ceiling_service and 'GetSymbolGeometryId()' in ceiling_service
 assert 'NestedFamilyGeometryRules.ShouldExclude(categoryId, excludedNestedCategoryIds)' in ceiling_service
@@ -153,6 +163,16 @@ assert 'ExcludedNestedInstanceCategories' in ceiling_service and 'GetGeneratingE
 assert 'UseNearestArFloor' in ceiling_service and 'BottomSurfaceSamples(body)' in ceiling_service
 assert 'NearestFloorCandidateIndex(candidates' in ceiling_service
 assert '_cbNearestArFloor' in ceiling_form and 'NearestArFloor\\t' in ceiling_form
-assert '"next": "0.7.27"' in baseline_19 and '"next": "0.7.27"' in baseline_17
-assert '"next": "0.7.27"' in baseline_20 and '"next": "0.7.27"' in baseline_24
+assert '"next": "0.7.28"' in baseline_19 and '"next": "0.7.28"' in baseline_17
+assert '"next": "0.7.28"' in baseline_20 and '"next": "0.7.28"' in baseline_24
 print('PASS: nested family category isolation and opt-in geometry-based nearest AR floor measurement.')
+
+assert 'OST_TelephoneDevices' in ceiling_service
+assert 'MeasurementSolids = measurementSolids' in ceiling_service
+assert 'FindNearestFloorUnderElement(floors, p.MeasurementSolids, p.Solid' in ceiling_service
+assert 'includeNonVisibleObjects:true' in ceiling_service
+assert 'new FilteredElementCollector(src.Doc).OfCategoryId' in ceiling_service
+assert 'AppendMetrics("", values)' in ceiling_service
+assert 'get_BoundingBox(view)' in ceiling_service and 'SegmentsProperlyIntersect' in ceiling_service
+assert 'SegmentIntersectsRectangle' in ceiling_service
+print('PASS: Telephone Devices exclusion, original-geometry floor measurement and collision-aware label layout.')

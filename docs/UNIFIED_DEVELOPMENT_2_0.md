@@ -10,7 +10,7 @@ The branch integrates:
 
 Linked source-document collection, linked Element handles, category matching, host/linked MEP collection and Plan Region visibility behavior remain in place. The vendored WFAS source pin is unchanged; no other WFAS repository is modified.
 
-Candidate product version: **0.7.27**. Bootstrap 2.1.0 and Loader 0.7.5 remain unchanged.
+Candidate product version: **0.7.28**. Bootstrap 2.1.0 and Loader 0.7.5 remain unchanged.
 
 ## Ceiling-space behavior
 
@@ -97,3 +97,12 @@ The Update 2.1 candidate pipeline also produces a direct 0.7.24 Alpha Folder-sou
 - Added an opt-in checkbox for experimental AR floor measurement. The existing single center-point ray remains the default. When enabled, PBCord samples the actual downward-facing faces of the clipped element solid, ray-casts to the selected AR floor geometry at those points, and chooses the smallest valid vertical gap. It does not use element LevelId or substitute a lower floor when no floor is found under the sampled geometry.
 - The option applies to both the primary floor-based mark height and the separate `от пола АР` text-note value. It is off by default and stored independently in the existing PBCord profile.
 - ProductSmoke and static checks cover nested-category policy, nearest-floor selection, and profile/UI wiring. Revit 2024–2027 CI and live model acceptance are still required; no Stable promotion is implied.
+
+
+## 0.7.28 — work-zone category, actual AR floor height and label collision layout
+
+- Explicitly exclude nested `OST_TelephoneDevices` geometry from selected parent equipment solids. This covers Revit work-zone families that are not exposed as Mechanical Equipment subcomponents. Parent equipment geometry and all other selected geometry remain available; unknown categories are retained conservatively.
+- Each detected ceiling part retains a reference to its pre-ceiling-clipping geometry (after the same room and optional AR-floor scope). The experimental nearest-floor measurement samples downward-facing surfaces from this source geometry but restricts samples to the XY bounds of the particular detected part. It no longer measures an artificial bottom face created by clipping at a ceiling plane.
+- AR floor collection remains document-scoped, not view-scoped, and now explicitly requests non-visible family geometry. Hidden-by-view and out-of-view-range floors remain eligible when their source model/workset is loaded and selected.
+- Additional text-note metrics are placed on separate lines. The drawing pass measures actual Revit TextNote bounding boxes before placement, searches a wider deterministic set of positions, and scores candidate leader segments against existing text boxes and previously placed leaders. Text collisions are avoided first; leader crossings are minimized when a collision-free route exists.
+- ProductSmoke covers Telephone Devices exclusion policy, multiline metrics, rectangle collision, leader crossing and leader-through-text rules. Live Revit acceptance is still required for linked floors, family geometry and dense annotation views. Bootstrap 2.1.0 and Loader 0.7.5 are unchanged.

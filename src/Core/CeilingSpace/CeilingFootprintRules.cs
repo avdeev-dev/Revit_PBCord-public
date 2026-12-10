@@ -161,6 +161,71 @@ namespace PBCord
         }
         internal static double? SignedCeilingGap(double ceilingTopZ, double elementBottomZ) =>
             Finite(ceilingTopZ) && Finite(elementBottomZ) ? elementBottomZ - ceilingTopZ : (double?)null;
+
+        internal static string AppendMetrics(string label, IList<string> metrics)
+        {
+            var valid = metrics?.Where(value => !string.IsNullOrWhiteSpace(value)).ToList();
+            return valid == null || valid.Count == 0 ? (label ?? "") : (label ?? "") + "\n" + string.Join("\n", valid);
+        }
+    }
+
+    /// <summary>Pure collision rules for the plan-label placement pass.</summary>
+    internal static class LabelCollisionRules
+    {
+        internal static double OverlapArea((double X0, double Y0, double X1, double Y1) a,
+                                            (double X0, double Y0, double X1, double Y1) b)
+        {
+            double width = Math.Min(a.X1, b.X1) - Math.Max(a.X0, b.X0);
+            double height = Math.Min(a.Y1, b.Y1) - Math.Max(a.Y0, b.Y0);
+            return width > 0 && height > 0 ? width * height : 0;
+        }
+
+        static double Orientation(double ax, double ay, double bx, double by, double cx, double cy) =>
+            (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+
+        static bool OnSegment(double ax, double ay, double bx, double by, double px, double py, double epsilon) =>
+            px >= Math.Min(ax, bx) - epsilon && px <= Math.Max(ax, bx) + epsilon &&
+            py >= Math.Min(ay, by) - epsilon && py <= Math.Max(ay, by) + epsilon;
+
+        static bool SegmentsIntersect(double ax, double ay, double bx, double by,
+                                      double cx, double cy, double dx, double dy, double epsilon)
+        {
+            double o1 = Orientation(ax, ay, bx, by, cx, cy);
+            double o2 = Orientation(ax, ay, bx, by, dx, dy);
+            double o3 = Orientation(cx, cy, dx, dy, ax, ay);
+            double o4 = Orientation(cx, cy, dx, dy, bx, by);
+            if (((o1 > epsilon && o2 < -epsilon) || (o1 < -epsilon && o2 > epsilon)) &&
+                ((o3 > epsilon && o4 < -epsilon) || (o3 < -epsilon && o4 > epsilon))) return true;
+            if (Math.Abs(o1) <= epsilon && OnSegment(ax, ay, bx, by, cx, cy, epsilon)) return true;
+            if (Math.Abs(o2) <= epsilon && OnSegment(ax, ay, bx, by, dx, dy, epsilon)) return true;
+            if (Math.Abs(o3) <= epsilon && OnSegment(cx, cy, dx, dy, ax, ay, epsilon)) return true;
+            if (Math.Abs(o4) <= epsilon && OnSegment(cx, cy, dx, dy, bx, by, epsilon)) return true;
+            return false;
+        }
+
+        internal static bool SegmentsProperlyIntersect(double ax, double ay, double bx, double by,
+                                                        double cx, double cy, double dx, double dy)
+        {
+            const double epsilon = 1e-10;
+            double o1 = Orientation(ax, ay, bx, by, cx, cy);
+            double o2 = Orientation(ax, ay, bx, by, dx, dy);
+            double o3 = Orientation(cx, cy, dx, dy, ax, ay);
+            double o4 = Orientation(cx, cy, dx, dy, bx, by);
+            return ((o1 > epsilon && o2 < -epsilon) || (o1 < -epsilon && o2 > epsilon)) &&
+                   ((o3 > epsilon && o4 < -epsilon) || (o3 < -epsilon && o4 > epsilon));
+        }
+
+        internal static bool SegmentIntersectsRectangle(double ax, double ay, double bx, double by,
+                                                         double x0, double y0, double x1, double y1)
+        {
+            const double epsilon = 1e-10;
+            if (ax >= x0 - epsilon && ax <= x1 + epsilon && ay >= y0 - epsilon && ay <= y1 + epsilon) return true;
+            if (bx >= x0 - epsilon && bx <= x1 + epsilon && by >= y0 - epsilon && by <= y1 + epsilon) return true;
+            return SegmentsIntersect(ax, ay, bx, by, x0, y0, x1, y0, epsilon) ||
+                   SegmentsIntersect(ax, ay, bx, by, x1, y0, x1, y1, epsilon) ||
+                   SegmentsIntersect(ax, ay, bx, by, x1, y1, x0, y1, epsilon) ||
+                   SegmentsIntersect(ax, ay, bx, by, x0, y1, x0, y0, epsilon);
+        }
     }
 
     /// <summary>Safe defaults and migration policy for the optional AR floor scope.</summary>

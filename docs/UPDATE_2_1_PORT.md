@@ -15,3 +15,8 @@ The unified candidate can generate a second Folder-source package directly from 
 
 ## Direct 0.7.20-to-0.7.21 compatibility package
 The unified candidate can generate a Folder-source package directly from the pinned successful 0.7.20 Update 2.1 Alpha seed. The exact commit, run, per-year artifact IDs and SHA-256 digests are recorded in `tools/update2/ceiling-folder/baseline-0.7.20.json`. This is a transition bridge for an already installed 0.7.20 Alpha updater, not a branch promotion or Stable release. Bootstrap 2.1.0, Loader 0.7.5 and addin are copied byte-for-byte; only the Core DLL changes. Select the package only when the installed seed is exactly 0.7.20.
+
+
+## Direct 0.7.27-to-0.7.28 compatibility package
+
+The unified candidate pipeline pins the successful 0.7.27 Update 2.1 Folder-source artifacts from workflow run 48395340490 (commit 6c92332f33642ef47851bb78e213e5bed81066e0) in `baseline-0.7.27.json`. It can build a direct 0.7.27-to-0.7.28 Folder-source package for each Revit year. Bootstrap 2.1.0, Loader 0.7.5 and addin must remain byte-identical; only the Core DLL changes. Select it only for an exact 0.7.27 installation.
