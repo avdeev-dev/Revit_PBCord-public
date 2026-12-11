@@ -36,6 +36,7 @@ jobs:
           name: PBCord-Update2-Revit${{ matrix.revit }}
           path: update2-output/Revit${{ matrix.revit }}/
           if-no-files-found: error
+          retention-days: 7
       - name: Produce exact Update 2.1 Alpha folder-source update
         shell: pwsh
         env:
@@ -46,6 +47,7 @@ jobs:
           name: PBCord-Update21-Folder-Revit${{ matrix.revit }}
           path: ceiling-folder-kit/
           if-no-files-found: error
+          retention-days: 7
       - name: Produce direct 0.7.17 compatibility Folder-source update
         shell: pwsh
         env:
@@ -56,6 +58,7 @@ jobs:
           name: PBCord-Update21-Folder-0.7.17-Revit${{ matrix.revit }}
           path: ceiling-folder-kit-0.7.17/
           if-no-files-found: error
+          retention-days: 7
       - name: Produce direct 0.7.20 compatibility Folder-source update
         shell: pwsh
         env:
@@ -66,6 +69,7 @@ jobs:
           name: PBCord-Update21-Folder-0.7.20-Revit${{ matrix.revit }}
           path: ceiling-folder-kit-0.7.20/
           if-no-files-found: error
+          retention-days: 7
 
       - name: Produce direct 0.7.24 compatibility Folder-source update
         shell: pwsh
@@ -77,6 +81,7 @@ jobs:
           name: PBCord-Update21-Folder-0.7.24-Revit${{ matrix.revit }}
           path: ceiling-folder-kit-0.7.24/
           if-no-files-found: error
+          retention-days: 7
 
       - name: Produce direct 0.7.26 compatibility Folder-source update
         shell: pwsh
@@ -88,6 +93,7 @@ jobs:
           name: PBCord-Update21-Folder-0.7.26-Revit${{ matrix.revit }}
           path: ceiling-folder-kit-0.7.26/
           if-no-files-found: error
+          retention-days: 7
 
       - name: Produce direct 0.7.27 compatibility Folder-source update
         shell: pwsh
@@ -99,3 +105,4 @@ jobs:
           name: PBCord-Update21-Folder-0.7.27-Revit${{ matrix.revit }}
           path: ceiling-folder-kit-0.7.27/
           if-no-files-found: error
+          retention-days: 7

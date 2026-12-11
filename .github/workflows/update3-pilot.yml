@@ -36,9 +36,10 @@ jobs:
           name: PBCord-Update3-CMD-FirstInstall-Revit${{ matrix.revit }}
           path: tasks-output/UPDATE3_CMD_INITIAL_INSTALL/Revit${{ matrix.revit }}/
           if-no-files-found: error
+          retention-days: 7
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: PBCord-LOCAL_UPDATE-CANDIDATE-Revit${{ matrix.revit }}-attempt${{ github.run_attempt }}
           path: tasks-output/UPDATE3_LOCAL_UPDATE/Revit${{ matrix.revit }}/
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 7
