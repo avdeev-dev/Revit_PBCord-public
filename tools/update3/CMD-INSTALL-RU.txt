@@ -1,4 +1,4 @@
-PBCord 0.7.29 — первоначальная установка Update 3 через CMD
+PBCord 0.7.29 — Update 3 CMD first-install candidate
 
 Закройте Revit. Откройте обычный CMD без прав администратора.
 Замените только \\SERVER\WFAS\InitialInstall в первой строке на путь к серверу.
