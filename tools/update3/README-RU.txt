@@ -1,4 +1,4 @@
-PBCord 0.7.28 — WFAS Update 3 CMD first-install candidate
+PBCord 0.7.29 — WFAS Update 3 CMD first-install candidate
 Revit 2024–2027
 
 Назначение
