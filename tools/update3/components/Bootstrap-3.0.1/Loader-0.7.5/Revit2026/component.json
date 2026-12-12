@@ -1,0 +1,18 @@
+{
+  "bootstrap_sha256": "20b498548f6ed68c59844ee362ddee5dbfd10ed247f8826952ad8cfc582f4748",
+  "bootstrap_version": "3.0.1",
+  "contract": "2",
+  "files": {
+    "PBCord.Bootstrap.dll": "20b498548f6ed68c59844ee362ddee5dbfd10ed247f8826952ad8cfc582f4748",
+    "PBCord.Loader.dll": "b7e2aba630b9cb69caeb8d637d27113eb9f55f73a344ad7aef1af786a9911cca"
+  },
+  "loader_sha256": "b7e2aba630b9cb69caeb8d637d27113eb9f55f73a344ad7aef1af786a9911cca",
+  "loader_version": "0.7.5",
+  "non_hot_sha256": "7d9e89f0a4a9bbc1a4a69ededc6fc25e0b0cfab16b5b7cc1a7cf9d7120ddf485",
+  "product": "PBCord",
+  "revit": "2026",
+  "source_artifact": 16634400098,
+  "source_artifact_sha256": "68e42cf506c76d1a4fb47512ffd14537897f3b110aae8adbdb3561228ff9e135",
+  "source_commit": "98b2de63f57e43f71cec67d240127eb3160e6cdc",
+  "source_run": 49014495982
+}
