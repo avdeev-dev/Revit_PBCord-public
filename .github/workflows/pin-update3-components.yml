@@ -1,0 +1,45 @@
+name: Pin accepted Update3 components (one-time)
+on:
+  push:
+    branches: ['dev/unified-development-2.0']
+    paths: ['.github/workflows/pin-update3-components.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  pin:
+    if: github.ref == 'refs/heads/dev/unified-development-2.0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Pin verified accepted components
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          pin() {
+            local year="$1" id="$2" digest="$3"
+            local root="$RUNNER_TEMP/accepted-$year"
+            test "$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" --jq .digest)" = "sha256:$digest"
+            gh run download 49014495982 --repo "$GITHUB_REPOSITORY" --name "PBCord-Update3-CMD-FirstInstall-Revit$year" --dir "$root"
+            python3 tools/update3/pin_components.py "$root" 'PBCord' "$year" '0.7.29' '98b2de63f57e43f71cec67d240127eb3160e6cdc' '0.7.5' '49014495982' "$id" "$digest"
+          }
+          pin 2024 16632784710 7707c609793b85140151dd5ebddd8dd7c925558da7d60442e13138ea7baa3d72
+          pin 2025 16634470197 fca7251fb0962d21454fbf73fc4fc25b5226ada408312cdd60c7040d64d0944e
+          pin 2026 16634400098 68e42cf506c76d1a4fb47512ffd14537897f3b110aae8adbdb3561228ff9e135
+          pin 2027 16633469675 232f38ee9ef4a5a79a25000928a85edc96a4a249622a840010f82e7f9f909b44
+          git add -f tools/update3/components/Bootstrap-3.0.1/Loader-0.7.5
+          if git diff --cached --quiet; then
+            echo "All component pins already present"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "build(update3): pin accepted Bootstrap 3.0.1 and Loader 0.7.5"
+          git push origin HEAD:refs/heads/dev/unified-development-2.0
