@@ -21,22 +21,34 @@ foreach($suite in @("GeometrySmoke","RuntimeSmoke","SourceImportSmoke","ProductS
     if($tf -eq 'net48'){& (Join-Path $suiteOut "$suite.exe")}else{dotnet (Join-Path $suiteOut "$suite.dll")}
     if($LASTEXITCODE -ne 0){throw "Regression test failed: $suite"}
 }
-foreach($project in @('PBCord.csproj','src/Loader/PBCord.Loader.csproj')){
-    dotnet build $project -c Release "-p:RevitVersion=$RevitVersion" '-p:DeployToRevit=false' "-p:PluginVersion=$version" "-p:LoaderVersion=$loaderVersion" '-p:WFASUpdate2Metadata48=false' --no-incremental
-    if($LASTEXITCODE -ne 0){throw "Build failed: $project"}
+if($env:WFAS_HOT_BASELINE){
+    dotnet build PBCord.csproj -c Release "-p:RevitVersion=$RevitVersion" '-p:DeployToRevit=false' "-p:PluginVersion=$version" "-p:LoaderVersion=$loaderVersion" '-p:WFASUpdate2Metadata48=false' --no-incremental
+    if($LASTEXITCODE -ne 0){throw 'Core build failed'}
+}else{
+    foreach($project in @('PBCord.csproj','src/Loader/PBCord.Loader.csproj')){
+        dotnet build $project -c Release "-p:RevitVersion=$RevitVersion" '-p:DeployToRevit=false' "-p:PluginVersion=$version" "-p:LoaderVersion=$loaderVersion" '-p:WFASUpdate2Metadata48=false' --no-incremental
+        if($LASTEXITCODE -ne 0){throw "Build failed: $project"}
+    }
+    & ./tools/update3/build-bootstrap.ps1 -RevitVersion $RevitVersion
+    if($LASTEXITCODE -ne 0){throw 'Update3 Bootstrap build failed'}
 }
-& ./tools/update3/build-bootstrap.ps1 -RevitVersion $RevitVersion
-if($LASTEXITCODE -ne 0){throw 'Update3 Bootstrap build failed'}
 $core="bin/Release/$RevitVersion/PBCord.dll"
 $loader="src/Loader/bin/Release/$RevitVersion/PBCord.Loader.dll"
 $bootstrap="src/Bootstrap/Update3/bin/Release/$RevitVersion/PBCord.Bootstrap.dll"
-foreach($path in @($core,$loader,$bootstrap)){if(!(Test-Path $path -PathType Leaf)){throw "Missing build output: $path"}}
+if(!(Test-Path $core -PathType Leaf)){throw "Missing Core: $core"}
 $stage=Join-Path $env:RUNNER_TEMP ("WFAS_Update3_PBCord_Stage_"+[guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force "$stage/bootstrap","$stage/version" | Out-Null
-Copy-Item $bootstrap "$stage/bootstrap/PBCord.Bootstrap.dll"
-Copy-Item $loader "$stage/version/PBCord.Loader.dll"
 Copy-Item $core "$stage/version/PBCord.dll"
 Copy-Item 'tools/update3/PBCord.addin' "$stage/PBCord.addin"
+if($env:WFAS_HOT_BASELINE){
+    python tools/update3/verify_hot_candidate.py --reuse $env:WFAS_HOT_BASELINE $stage 'PBCord' $RevitVersion '0.7.29' '95a760d80882fab31e06708152b5451c155f22e2'
+    if($LASTEXITCODE -ne 0){throw 'Pinned baseline reuse rejected'}
+    $bootstrap=Join-Path $stage 'bootstrap/PBCord.Bootstrap.dll'
+    $loader=Join-Path $stage 'version/PBCord.Loader.dll'
+}else{
+    Copy-Item $bootstrap "$stage/bootstrap/PBCord.Bootstrap.dll"
+    Copy-Item $loader "$stage/version/PBCord.Loader.dll"
+}
 python tools/update3/test_pack.py
 if($LASTEXITCODE -ne 0){throw 'Update3 packer regression failed'}
 $seedOut=Join-Path $env:RUNNER_TEMP ("WFAS_Update3_Seed_"+[guid]::NewGuid().ToString('N'))
